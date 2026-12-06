@@ -1,0 +1,2 @@
+3D anatomy data: BodyParts3D (c) The Database Center for Life Science (DBCLS), licensed under CC BY 4.0 - https://dbarchive.biosciencedbc.jp/en/bodyparts3d/
+Mesh optimisation: human-atlas project (MIT/CC BY 4.0). Some muscles reconstructed for this app.
