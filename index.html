@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anatomy tools</title>
-<script>window.__V='3';window.__pre={atlas:fetch('atlas.json?v=3').then(function(r){return r.json()}),a:fetch('model-a.bin?v=3')};</script>
+<script>window.__V='4';window.__pre={atlas:fetch('atlas.json?v=4').then(function(r){return r.json()}),a:fetch('model-a.bin?v=4')};</script>
 <meta name="application-name" content="Anatomy tools">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -502,6 +502,33 @@ boot().catch(err=>{fail('載入失敗：'+err.message);console.error(err);});
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 }
 
+</script>
+
+<style>
+#upd{position:fixed;inset:0;background:rgba(20,16,14,.45);display:flex;align-items:center;justify-content:center;z-index:99;padding:20px}
+#upd .box{background:#faf7f2;color:#2a2420;border-radius:18px;max-width:380px;width:100%;padding:22px 22px 18px;box-shadow:0 12px 40px rgba(0,0,0,.25);font-size:15px;line-height:1.55}
+#upd h3{margin:0 0 4px;font-size:19px}#upd .ver{color:#8a7d72;font-size:13px;margin-bottom:10px}
+#upd ul{margin:0 0 16px;padding-left:20px}#upd li{margin:4px 0}
+#upd .row{display:flex;gap:10px;justify-content:flex-end}
+#upd button{border:0;border-radius:999px;padding:9px 18px;font-size:15px;background:#2a2420;color:#fff}
+#upd button.sec{background:#e9e2d8;color:#2a2420}
+</style>
+<script>
+window.__NOTES=["修正肩胛骨後方肌肉穿出骨頭（前鋸肌、上後鋸肌、肩胛下肌）", "腹直肌上段改為貼在肋軟骨與劍突上方", "腹直肌中間加上白線（linea alba）肌腱", "關節軟骨只標在真正的關節面，肩胛骨、肋骨、脊椎不再誤標藍色", "之後每次更新都會跳出版本與更新內容"];
+function updBox(title,ver,notes,btns){const d=document.createElement('div');d.id='upd';
+ d.innerHTML='<div class="box"><h3>'+title+'</h3><div class="ver">'+ver+'</div><ul>'+notes.map(n=>'<li>'+n+'</li>').join('')+'</ul><div class="row"></div></div>';
+ btns.forEach(([t,f,sec])=>{const b=document.createElement('button');b.textContent=t;if(sec)b.className='sec';b.onclick=()=>{d.remove();f&&f();};d.querySelector('.row').appendChild(b);});
+ document.body.appendChild(d);}
+window.addEventListener('load',()=>{
+ let seen=null;try{seen=localStorage.getItem('anat-seenV');}catch(e){}
+ if(seen!==window.__V){updBox('已更新','目前版本 v'+window.__V,window.__NOTES,[['知道了',()=>{try{localStorage.setItem('anat-seenV',window.__V)}catch(e){}}]]);}
+ fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{
+  if(+j.v>+window.__V&&!document.getElementById('upd')){
+   updBox('有新版本','v'+window.__V+' → v'+j.v,j.notes||[],[['稍後',null,1],['立即更新',async()=>{
+     try{const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)));const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.unregister()));}catch(e){}
+     location.reload();}]]);}
+ }).catch(()=>{});
+});
 </script>
 </body>
 </html>
