@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anatomy tools</title>
-<script>window.__pre={atlas:fetch('atlas.json').then(function(r){return r.json()}),a:fetch('model-a.bin')};</script>
+<script>window.__V='3';window.__pre={atlas:fetch('atlas.json?v=3').then(function(r){return r.json()}),a:fetch('model-a.bin?v=3')};</script>
 <meta name="application-name" content="Anatomy tools">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -474,12 +474,12 @@ function toast(t){let el=$('#toast');if(!el){el=document.createElement('div');el
   el.textContent=t;el.style.opacity=t?1:0;el.style.display=t?'':'none';}
 async function boot(){
   ltxt.textContent='讀取結構目錄…';
-  ATL=await (PRE.atlas||fetch('atlas.json').then(r=>r.json()));
+  ATL=await (PRE.atlas||fetch('atlas.json?v='+window.__V).then(r=>r.json()));
   OUT=new Uint8Array(ATL.bytes);
   ENT=ATL.entries.map((e,i)=>Object.assign(e,{ei:i,col:entColor(e)}));
   MESH=ATL.parts.map(([ei,side,v,i,po,no,io,b,co,fo])=>({e:ENT[ei],side,v,i,po,no,io,b,co,fo,ready:false,c:[(b[0][0]+b[1][0])/2,(b[0][1]+b[1][1])/2,(b[0][2]+b[1][2])/2]}));
-  const [A,B]=ATL.enc;
-  const zA=await readBody(PRE.a||fetch(A.file),A.gz,(g,t)=>{lbar.style.width=Math.min(100,g/t*100).toFixed(1)+'%';ltxt.textContent=`下載模型 ${(g/1e6).toFixed(1)} / ${(t/1e6).toFixed(1)} MB`;});
+  if(!ATL.enc)throw new Error('資料版本不符，請重新整理');const [A,B]=ATL.enc;
+  const zA=await readBody(PRE.a||fetch(A.file+'?v='+window.__V),A.gz,(g,t)=>{lbar.style.width=Math.min(100,g/t*100).toFixed(1)+'%';ltxt.textContent=`下載模型 ${(g/1e6).toFixed(1)} / ${(t/1e6).toFixed(1)} MB`;});
   ltxt.textContent='建立網格…';await new Promise(r=>setTimeout(r,16));
   decodePack(A,(zA[0]===0x1f&&zA[1]===0x8b)?await gunzip(zA):zA);
   A.parts.forEach(([pk])=>MESH[pk].ready=true);uploadGPU();
@@ -492,7 +492,7 @@ async function boot(){
   window.__anat={S,goal,cam,ENT:()=>ENT,select:id=>select(ENT.find(e=>e.id===id)),tap,setView};
   // second pack: deep muscles in the background
   toast('深層肌肉載入中…');
-  try{const zB=await readBody(fetch(B.file),B.gz,(g,t)=>toast(`深層肌肉載入中… ${Math.round(g/t*100)}%`));
+  try{const zB=await readBody(fetch(B.file+'?v='+window.__V),B.gz,(g,t)=>toast(`深層肌肉載入中… ${Math.round(g/t*100)}%`));
     decodePack(B,(zB[0]===0x1f&&zB[1]===0x8b)?await gunzip(zB):zB);B.parts.forEach(([pk])=>MESH[pk].ready=true);uploadGPU();kick();toast('');
     window.__anat.full=true;}
   catch(err){toast('深層肌肉載入失敗，請重新整理');}
