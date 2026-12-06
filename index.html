@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anatomy tools</title>
+<script>window.__pre={atlas:fetch('atlas.json').then(function(r){return r.json()}),a:fetch('model-a.bin')};</script>
 <meta name="application-name" content="Anatomy tools">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -14,7 +15,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600&display=swap" media="print" onload="this.media='all'">
 <style>
 /* VOICE: calm, clinical atlas — a specimen under a lamp.
    IDEA: a museum vitrine; the body floats in a dark case, labels read like catalogue cards.
@@ -254,7 +255,7 @@ function entColor(e){const b=BASE[e.kind]||BASE.muscle;if(e.id==='teeth')return 
   if(e.kind!=='muscle')return b;const j=(hash(e.id)-0.5)*0.16,k=e.layer==='d'?0.9:1;return [b[0]*(1+j)*k,b[1]*(1+j*1.4)*k,b[2]*(1+j*1.2)*k];}
 const SEL_TINT=[0.30,0.76,0.90];
 
-function visible(m){const e=m.e;
+function visible(m){if(!m.ready)return false;const e=m.e;
   if(S.sel&&S.iso) return e===S.sel||(e.kind!=='muscle'&&e.kind!=='tendon'&&S.layers.b);
   if(e===S.sel) return true;return !!S.layers[e.layer];}
 function alphaOf(m){const e=m.e;if(e===S.sel)return 1;
@@ -414,36 +415,87 @@ function hideHint(){const h=$('#hint');if(h)h.style.opacity=0;}
 
 // ---------- load ----------
 const ltxt=$('#ltxt'),lbar=$('#lbar');
-async function fetchBytes(url,expect,onp){const r=await fetch(url);if(!r.ok)throw new Error(url+' '+r.status);
+async function readBody(resP,expect,onp){const r=await resP;if(!r.ok)throw new Error('HTTP '+r.status);
   const total=+r.headers.get('content-length')||expect;const rd=r.body.getReader();const chunks=[];let got=0;
-  for(;;){const {done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;onp(got,total);}
+  for(;;){const {done,value}=await rd.read();if(done)break;chunks.push(value);got+=value.length;onp&&onp(got,total);}
   const out=new Uint8Array(got);let o=0;for(const c of chunks){out.set(c,o);o+=c.length;}return out;}
 async function gunzip(u8){const s=new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'));return new Uint8Array(await new Response(s).arrayBuffer());}
+const PRE=window.__pre||{};
+let OUT=null;
+function decodePack(enc,raw){
+  const off={};let o=0;enc.order.forEach((k,i)=>{off[k]=o;o+=enc.lens[i];});const ptr=Object.assign({},off);
+  const qmin=ATL.qmin,qs=ATL.qsize,buf=OUT.buffer;
+  for(const [pk,v,ni,hasCol] of enc.parts){
+    const p=ATL.parts[pk],po=p[4],no=p[5],io=p[6],co=p[8],fo=p[9],e=ATL.entries[p[0]];
+    const I=new Uint16Array(buf,io,ni);let hw=0,q=ptr.idx;
+    for(let k=0;k<ni;k++){let val=0,sh=0,b;do{b=raw[q++];val|=(b&127)<<sh;sh+=7;}while(b&128);I[k]=val===0?hw++:hw-val;}
+    ptr.idx=q;
+    const P=new Uint16Array(buf,po,v*3);const X=new Float32Array(v*3);
+    ['x','y','z'].forEach((ax,c)=>{let lo=ptr['p'+ax],hi=ptr['p'+ax+'h'],prev=0;
+      for(let k=0;k<v;k++){const z=raw[lo+k]|(raw[hi+k]<<8);const d=(z>>>1)^-(z&1);prev=(prev+d)&0xFFFF;const u=Math.min(65535,prev*4);P[k*3+c]=u;X[k*3+c]=qmin[c]+u/65535*qs[c];}
+      ptr['p'+ax]+=v;ptr['p'+ax+'h']+=v;});
+    {let t=ptr.t,prev=0;for(let k=0;k<v;k++){prev=(prev+raw[t+k])&255;OUT[fo+k*4+3]=Math.min(255,prev*17);}ptr.t+=v;}
+    if(hasCol){let c0=ptr.c;const pr=[0,0,0];for(let k=0;k<v;k++)for(let c=0;c<3;c++){pr[c]=(pr[c]+raw[c0+k*3+c])&255;OUT[co+k*3+c]=pr[c];}ptr.c+=v*3;}
+    // normals (area-weighted)
+    const N=new Float32Array(v*3);
+    for(let k=0;k<ni;k+=3){const a=I[k]*3,b=I[k+1]*3,c=I[k+2]*3;
+      const ux=X[b]-X[a],uy=X[b+1]-X[a+1],uz=X[b+2]-X[a+2],vx=X[c]-X[a],vy=X[c+1]-X[a+1],vz=X[c+2]-X[a+2];
+      const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+      N[a]+=nx;N[a+1]+=ny;N[a+2]+=nz;N[b]+=nx;N[b+1]+=ny;N[b+2]+=nz;N[c]+=nx;N[c+1]+=ny;N[c+2]+=nz;}
+    const NB=new Int8Array(buf,no,v*4);
+    for(let k=0;k<v;k++){const x=N[k*3],y=N[k*3+1],z=N[k*3+2],l=Math.hypot(x,y,z)||1;N[k*3]=x/l;N[k*3+1]=y/l;N[k*3+2]=z/l;NB[k*4]=Math.round(x/l*127);NB[k*4+1]=Math.round(y/l*127);NB[k*4+2]=Math.round(z/l*127);}
+    // fibre direction for muscles
+    if(e.kind==='muscle'||e.kind==='tendon')fibre(X,N,v,e.kind==='tendon',new Int8Array(buf,fo,v*4));
+  }
+}
+function fibre(X,N,v,isTendon,FB){
+  let cx=0,cy=0,cz=0;for(let k=0;k<v;k++){cx+=X[k*3];cy+=X[k*3+1];cz+=X[k*3+2];}cx/=v;cy/=v;cz/=v;
+  let a=0,b=0,c=0,d=0,e2=0,f=0;for(let k=0;k<v;k++){const x=X[k*3]-cx,y=X[k*3+1]-cy,z=X[k*3+2]-cz;a+=x*x;b+=x*y;c+=x*z;d+=y*y;e2+=y*z;f+=z*z;}
+  let ax=[0.57,0.58,0.57];for(let it=0;it<40;it++){const n=[a*ax[0]+b*ax[1]+c*ax[2],b*ax[0]+d*ax[1]+e2*ax[2],c*ax[0]+e2*ax[1]+f*ax[2]];const l=Math.hypot(n[0],n[1],n[2])||1;ax=[n[0]/l,n[1]/l,n[2]/l];}
+  const T=new Float32Array(v);for(let k=0;k<v;k++)T[k]=(X[k*3]-cx)*ax[0]+(X[k*3+1]-cy)*ax[1]+(X[k*3+2]-cz)*ax[2];
+  const so=Float32Array.from(T).sort();const lo=so[Math.floor(v*0.1)],hi=so[Math.floor(v*0.9)],ptp=so[v-1]-so[0]||1;
+  const mA=[0,0,0],mB=[0,0,0];let nA=0,nB=0;
+  for(let k=0;k<v;k++){if(T[k]<=lo){mA[0]+=X[k*3];mA[1]+=X[k*3+1];mA[2]+=X[k*3+2];nA++;}if(T[k]>=hi){mB[0]+=X[k*3];mB[1]+=X[k*3+1];mB[2]+=X[k*3+2];nB++;}}
+  for(let i=0;i<3;i++){mA[i]/=nA||1;mB[i]/=nB||1;}
+  let sA=0,sB=0;for(let k=0;k<v;k++){if(T[k]<=lo)sA+=Math.hypot(X[k*3]-mA[0],X[k*3+1]-mA[1],X[k*3+2]-mA[2]);if(T[k]>=hi)sB+=Math.hypot(X[k*3]-mB[0],X[k*3+1]-mB[1],X[k*3+2]-mB[2]);}
+  sA/=nA||1;sB/=nB||1;const r=sA/(sB+1e-9);const fus=isTendon||(r>0.7&&r<1.43);const C=sA<sB?mA:mB;
+  for(let k=0;k<v;k++){let dx,dy,dz;
+    if(fus){dx=ax[0];dy=ax[1];dz=ax[2];}
+    else{dx=X[k*3]-C[0];dy=X[k*3+1]-C[1];dz=X[k*3+2]-C[2];const l=Math.hypot(dx,dy,dz)||1;dx/=l;dy/=l;dz/=l;
+      const far=Math.min(1,l/ptp)*0.35,sg=(dx*ax[0]+dy*ax[1]+dz*ax[2])>=0?1:-1;dx=dx*(1-far)+sg*ax[0]*far;dy=dy*(1-far)+sg*ax[1]*far;dz=dz*(1-far)+sg*ax[2]*far;}
+    const nx=N[k*3],ny=N[k*3+1],nz=N[k*3+2],dn=dx*nx+dy*ny+dz*nz;let fx=dx-nx*dn,fy=dy-ny*dn,fz=dz-nz*dn,fl=Math.hypot(fx,fy,fz);
+    if(fl<1e-3){fx=nz;fy=0;fz=-nx;fl=Math.hypot(fx,fy,fz)||1;}
+    FB[k*4]=Math.round(fx/fl*127);FB[k*4+1]=Math.round(fy/fl*127);FB[k*4+2]=Math.round(fz/fl*127);}
+}
+function uploadGPU(){
+  if(!VB)VB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,VB);gl.bufferData(gl.ARRAY_BUFFER,OUT,gl.STATIC_DRAW);
+  if(!IB)IB=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,IB);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,OUT,gl.STATIC_DRAW);}
+function toast(t){let el=$('#toast');if(!el){el=document.createElement('div');el.id='toast';el.className='hint';el.style.top='auto';el.style.bottom='calc(var(--sb) + 64px)';document.body.appendChild(el);}
+  el.textContent=t;el.style.opacity=t?1:0;el.style.display=t?'':'none';}
 async function boot(){
   ltxt.textContent='讀取結構目錄…';
-  ATL=await (await fetch('atlas.json')).json();
-  const prog=(g,t)=>{const p=Math.min(1,g/(t||1));lbar.style.width=(p*100).toFixed(1)+'%';ltxt.textContent=`下載模型 ${(g/1e6).toFixed(1)} / ${((t||g)/1e6).toFixed(1)} MB`;};
-  let glb=null;
-  for(const u of ['anatomy.glb']){try{glb=await fetchBytes(u,19783112,prog);break;}catch(err){glb=null;}}
-  if(!glb)throw new Error('無法下載模型檔');
-  const dv=new DataView(glb.buffer,glb.byteOffset,glb.byteLength);
-  if(dv.getUint32(0,true)!==0x46546C67)throw new Error('模型檔格式不符');
-  const jl=dv.getUint32(12,true),bl=dv.getUint32(20+jl,true);
-  const data=new Uint8Array(glb.buffer,glb.byteOffset+28+jl,ATL.bytes);
-  if(data.length!==ATL.bytes)throw new Error('模型檔大小不符');
-  ltxt.textContent='建立網格…';await new Promise(r=>setTimeout(r,16));
-  VB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,VB);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
-  IB=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,IB);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data,gl.STATIC_DRAW);
+  ATL=await (PRE.atlas||fetch('atlas.json').then(r=>r.json()));
+  OUT=new Uint8Array(ATL.bytes);
   ENT=ATL.entries.map((e,i)=>Object.assign(e,{ei:i,col:entColor(e)}));
-  MESH=ATL.parts.map(([ei,side,v,i,po,no,io,b,co,fo])=>({e:ENT[ei],side,v,i,po,no,io,b,co,fo,c:[(b[0][0]+b[1][0])/2,(b[0][1]+b[1][1])/2,(b[0][2]+b[1][2])/2]}));
+  MESH=ATL.parts.map(([ei,side,v,i,po,no,io,b,co,fo])=>({e:ENT[ei],side,v,i,po,no,io,b,co,fo,ready:false,c:[(b[0][0]+b[1][0])/2,(b[0][1]+b[1][1])/2,(b[0][2]+b[1][2])/2]}));
+  const [A,B]=ATL.enc;
+  const zA=await readBody(PRE.a||fetch(A.file),A.gz,(g,t)=>{lbar.style.width=Math.min(100,g/t*100).toFixed(1)+'%';ltxt.textContent=`下載模型 ${(g/1e6).toFixed(1)} / ${(t/1e6).toFixed(1)} MB`;});
+  ltxt.textContent='建立網格…';await new Promise(r=>setTimeout(r,16));
+  decodePack(A,(zA[0]===0x1f&&zA[1]===0x8b)?await gunzip(zA):zA);
+  A.parts.forEach(([pk])=>MESH[pk].ready=true);uploadGPU();
   const order={head:0,chest:1,abd:2,back:3,arm:4,forearm:5,thigh:6,leg:7};
   const sorted=[...ENT].sort((a,b)=>(isMus(b)-isMus(a))||(order[a.region]-order[b.region])||(a.layer>b.layer?1:a.layer<b.layer?-1:0));
-  ENT.forEach(e=>e.rank=sorted.indexOf(e));
   ENT=sorted;ENT.forEach((e,i)=>e.ei=i);
   const nm=ENT.filter(isMus).length;$('#stat').textContent=`真實模型 · ${nm} 肌肉 · ${ENT.length-nm} 骨骼`;
   $('#loading').remove();renderChips();renderList(true);resize();setView('reset');Object.assign(cam,{dist:goal.dist,t:goal.t.slice()});kick();
   setTimeout(hideHint,7000);
   window.__anat={S,goal,cam,ENT:()=>ENT,select:id=>select(ENT.find(e=>e.id===id)),tap,setView};
+  // second pack: deep muscles in the background
+  toast('深層肌肉載入中…');
+  try{const zB=await readBody(fetch(B.file),B.gz,(g,t)=>toast(`深層肌肉載入中… ${Math.round(g/t*100)}%`));
+    decodePack(B,(zB[0]===0x1f&&zB[1]===0x8b)?await gunzip(zB):zB);B.parts.forEach(([pk])=>MESH[pk].ready=true);uploadGPU();kick();toast('');
+    window.__anat.full=true;}
+  catch(err){toast('深層肌肉載入失敗，請重新整理');}
 }
 resize();requestAnimationFrame(loop);
 boot().catch(err=>{fail('載入失敗：'+err.message);console.error(err);});
