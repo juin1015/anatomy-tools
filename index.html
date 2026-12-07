@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anatomy tools</title>
-<script>window.__V='7';window.__pre={atlas:fetch('atlas.json?v=7').then(function(r){return r.json()}),a:fetch('model-a.bin?v=7')};</script>
+<script>window.__V='8';window.__pre={atlas:fetch('atlas.json?v=8').then(function(r){return r.json()}),a:fetch('model-a.bin?v=8')};</script>
 <meta name="application-name" content="Anatomy tools">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -219,23 +219,22 @@ const m4={
 const clampF=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 // ---------- shaders ----------
-const VS=`attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute vec3 f;attribute float t;attribute vec4 si;attribute vec3 sw;
+const VS=`attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute vec3 f;attribute float t;
 uniform mat4 VP;uniform vec3 qmin;uniform vec3 qsize;uniform float rig;uniform float act;uniform vec4 Q[62];
-uniform float mus;uniform vec3 mO;uniform vec3 mI;uniform vec3 mO2;uniform vec3 mI2;uniform float lam;
+uniform vec3 uS;uniform float uMid;uniform vec3 uK;uniform float mus;uniform vec3 mO;uniform vec3 mI;uniform vec3 mO2;uniform vec3 mI2;uniform float lam;
 varying vec3 vn;varying vec3 vc;varying vec3 vw;varying vec3 vf;varying float vt;varying vec3 vp;
 vec3 qrot(vec4 q,vec3 v){return v+2.0*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 vec3 tq(vec4 r,vec4 d){return 2.0*(r.w*d.xyz-d.w*r.xyz+cross(r.xyz,d.xyz));}
 void main(){vec3 w=qmin+p*qsize;vc=c;vw=w;vt=t;vec3 nn=n;vec3 ff=f;vec3 pw=w;
- if(rig>0.5){int a=int(si.x+0.5);int b=int(si.y+0.5);int e=int(si.z+0.5);
-  vec4 ra=Q[a*2],rb=Q[b*2],re=Q[e*2];float sb=dot(ra,rb)<0.0?-1.0:1.0;float se=dot(ra,re)<0.0?-1.0:1.0;
-  vec4 qr=ra*sw.x+rb*(sw.y*sb)+re*(sw.z*se);vec4 qd=Q[a*2+1]*sw.x+Q[b*2+1]*(sw.y*sb)+Q[e*2+1]*(sw.z*se);
-  float l=length(qr);qr/=l;qd/=l;
-  pw=qrot(qr,w)+2.0*(qr.w*qd.xyz-qd.w*qr.xyz+cross(qr.xyz,qd.xyz));nn=qrot(qr,n);ff=qrot(qr,f);
-  float k=si.w/255.0;
-  if(k>0.0){vec3 lb=(qrot(ra,w)+tq(ra,Q[a*2+1]))*sw.x+(qrot(rb,w)+tq(rb,Q[b*2+1]))*sw.y+(qrot(re,w)+tq(re,Q[e*2+1]))*sw.z;
-   vec3 ln=qrot(ra,n)*sw.x+qrot(rb,n)*sw.y+qrot(re,n)*sw.z;pw=mix(pw,lb,k);nn=mix(nn,ln,k);}
-  if(mus>0.5){vec3 d=mI-mO;float tt=clamp(dot(w-mO,d)/max(dot(d,d),1e-4),0.0,1.0);
-   vec3 a2=mix(mO2,mI2,tt);vec3 d2=normalize(mI2-mO2+vec3(1e-5));vec3 r=pw-a2;r-=d2*dot(r,d2);
+ if(rig>0.5){int a=int(uS.x+0.5);int b=int(uS.y+0.5);int e=int(uS.z+0.5);
+  vec3 d=mI-mO;float tt=clamp(dot(w-mO,d)/max(dot(d,d),1e-4),0.0,1.0);
+  float wa,wb,we;float k1=smoothstep(uK.x-uK.z,uK.x+uK.z,tt);
+  if(uMid>0.5){float k2=smoothstep(uK.y-uK.z,uK.y+uK.z,tt);wa=1.0-k1;wb=k1-k2;we=k2;}
+  else{wa=1.0-k1;wb=0.0;we=k1;}
+  vec4 ra=Q[a*2],rb=Q[b*2],re=Q[e*2];
+  pw=(qrot(ra,w)+tq(ra,Q[a*2+1]))*wa+(qrot(rb,w)+tq(rb,Q[b*2+1]))*wb+(qrot(re,w)+tq(re,Q[e*2+1]))*we;
+  nn=qrot(ra,n)*wa+qrot(rb,n)*wb+qrot(re,n)*we;ff=qrot(ra,f)*wa+qrot(rb,f)*wb+qrot(re,f)*we;
+  if(mus>0.5){vec3 a2=mix(mO2,mI2,tt);vec3 d2=normalize(mI2-mO2+vec3(1e-5));vec3 r=pw-a2;r-=d2*dot(r,d2);
    float prof=smoothstep(0.0,0.3,tt)*smoothstep(1.0,0.7,tt)*(1.0-t);
    float sc=clamp(inversesqrt(max(lam,0.2)),0.9,1.25)-1.0+max(act,0.0)*0.05;
    pw+=r*sc*prof*step(length(r),3.0);}}
@@ -282,7 +281,7 @@ void main(){vec3 N=normalize(vn);if(!gl_FrontFacing)N=-N;vec3 V=normalize(eye-vp
 const PFS=`precision mediump float;uniform vec3 id;void main(){gl_FragColor=vec4(id,1.0);}`;
 function prog(vs,fs){const mk=(t,s)=>{const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(h));return h;};
   const p=gl.createProgram();gl.attachShader(p,mk(gl.VERTEX_SHADER,vs));gl.attachShader(p,mk(gl.FRAGMENT_SHADER,fs));
-  ['p','n','c','f','t','si','sw'].forEach((a,i)=>gl.bindAttribLocation(p,i,a));gl.linkProgram(p);
+  ['p','n','c','f','t'].forEach((a,i)=>gl.bindAttribLocation(p,i,a));gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
   const u={};const nU=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<nU;i++){const nm=gl.getActiveUniform(p,i).name;u[nm]=gl.getUniformLocation(p,nm);}return {p,u};}
 const P=prog(VS,FS),PK=prog(VS,PFS);
@@ -327,14 +326,12 @@ function bindMesh(m,withCol){
   gl.vertexAttribPointer(1,3,gl.BYTE,true,4,m.no);
   gl.vertexAttribPointer(3,3,gl.BYTE,true,4,m.fo);
   gl.vertexAttribPointer(4,1,gl.UNSIGNED_BYTE,true,4,m.fo+3);
-  if(MO.on&&SKB){gl.bindBuffer(gl.ARRAY_BUFFER,SKB);gl.enableVertexAttribArray(5);gl.enableVertexAttribArray(6);
-    gl.vertexAttribPointer(5,4,gl.UNSIGNED_BYTE,false,8,m.so);gl.vertexAttribPointer(6,3,gl.UNSIGNED_BYTE,true,8,m.so+4);gl.bindBuffer(gl.ARRAY_BUFFER,VB);}
-  else{gl.disableVertexAttribArray(5);gl.disableVertexAttribArray(6);gl.vertexAttrib4f(5,0,0,0,0);gl.vertexAttrib3f(6,1,0,0);}
+
   if(withCol){if(m.co!=null){gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,3,gl.UNSIGNED_BYTE,true,3,m.co);}
     else{gl.disableVertexAttribArray(2);const c=m.e.col;gl.vertexAttrib3f(2,c[0],c[1],c[2]);}}
 }
 function setCommon(pr){gl.uniformMatrix4fv(pr.u.VP,false,VPm);gl.uniform3fv(pr.u.qmin,ATL.qmin);gl.uniform3fv(pr.u.qsize,ATL.qsize);
-  gl.uniform1f(pr.u.rig,MO.on&&SKB?1:0);if(MO.on&&SKB)gl.uniform4fv(pr.u['Q[0]'],MO.Q);gl.uniform1f(pr.u.act,0);gl.uniform1f(pr.u.mus,0);}
+  gl.uniform1f(pr.u.rig,MO.on&&MO.ready?1:0);if(MO.on&&MO.ready)gl.uniform4fv(pr.u['Q[0]'],MO.Q);gl.uniform1f(pr.u.act,0);gl.uniform1f(pr.u.mus,0);}
 function draw(){
   camMats();gl.viewport(0,0,W,H);gl.clearColor(TH.bg[0],TH.bg[1],TH.bg[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   if(!ATL)return;
@@ -364,7 +361,7 @@ function pick(px,py){
   gl.bindFramebuffer(gl.FRAMEBUFFER,fb);camMats();gl.viewport(0,0,w,h);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.useProgram(PK.p);setCommon(PK);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,IB);
   MESH.forEach((m,i)=>{if(!visible(m))return;const id=i+1;
-    gl.uniform3f(PK.u.id,(id&255)/255,((id>>8)&255)/255,((id>>16)&255)/255);bindMesh(m,false);gl.drawElements(gl.TRIANGLES,m.i,gl.UNSIGNED_SHORT,m.io);});
+    gl.uniform3f(PK.u.id,(id&255)/255,((id>>8)&255)/255,((id>>16)&255)/255);musU(PK.u,m);bindMesh(m,false);gl.drawElements(gl.TRIANGLES,m.i,gl.UNSIGNED_SHORT,m.io);});
   const px2=new Uint8Array(4);const x=Math.floor(px*DPR/2),y=Math.floor(h-1-py*DPR/2);
   gl.readPixels(clampF(x,0,w-1),clampF(y,0,h-1),1,1,gl.RGBA,gl.UNSIGNED_BYTE,px2);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);kick();
@@ -434,9 +431,11 @@ function m2q(M){const a=M[0],b=M[1],c=M[2],d=M[4],e=M[5],f=M[6],g=M[8],h=M[9],i=
   else{const s=Math.sqrt(1+i-a-e)*2;w=(d-b)/s;x=(c+g)/s;y=(f+h)/s;z=0.25*s;}
   return [x,y,z,w];}
 const xf=(M,p)=>[M[0]*p[0]+M[1]*p[1]+M[2]*p[2]+M[3],M[4]*p[0]+M[5]*p[1]+M[6]*p[2]+M[7],M[8]*p[0]+M[9]*p[1]+M[10]*p[2]+M[11]];
-function musU(u,m){const k=MO.on&&m.mm&&MO.M.length;gl.uniform1f(u.mus,k?1:0);if(!k)return;
-  const [O,I,so,si]=m.mm,O2=xf(MO.M[so],O),I2=xf(MO.M[si],I);
-  gl.uniform3fv(u.mO,O);gl.uniform3fv(u.mI,I);gl.uniform3fv(u.mO2,O2);gl.uniform3fv(u.mI2,I2);
+function musU(u,m){if(!(MO.on&&MO.ready&&m.un&&MO.M.length)){gl.uniform1f(u.mus,0);return;}
+  const U=m.un,[a,b,e]=U;gl.uniform3f(u.uS,a,b,e);gl.uniform1f(u.uMid,(b!==a&&b!==e)?1:0);const K=U[5]||[0.5,0.5,0.3];gl.uniform3f(u.uK,K[0],K[1],K[2]);
+  if(U.length<5){gl.uniform1f(u.mus,0);gl.uniform3f(u.mO,0,0,0);gl.uniform3f(u.mI,0,1,0);return;}
+  const O=U[3],I=U[4],O2=xf(MO.M[a],O),I2=xf(MO.M[e],I);
+  gl.uniform1f(u.mus,1);gl.uniform3fv(u.mO,O);gl.uniform3fv(u.mI,I);gl.uniform3fv(u.mO2,O2);gl.uniform3fv(u.mI2,I2);
   gl.uniform1f(u.lam,Math.hypot(I2[0]-O2[0],I2[1]-O2[1],I2[2]-O2[2])/(Math.hypot(I[0]-O[0],I[1]-O[1],I[2]-O[2])||1));}
 const SI=(nm,sd)=>ATL.rig.seg.indexOf(sd?nm+'_'+sd:nm);
 const SG=sd=>sd==='L'?1:-1;
@@ -556,14 +555,8 @@ function moRender(){
   $('#moSideL').textContent=isLimb()?'側別':'方向';
   $('#moPlay').textContent=MO.play?'暫停':'播放';$('#moOnly').setAttribute('aria-pressed',MO.only);}
 function moStart(fly=true){roles();MO.ph=0;MO.t0=performance.now();MO.play=true;moRender();moInfo();if(fly)moFocus();kick();}
-async function moLoad(){if(MO.ready||MO.loading)return;MO.loading=true;toast('載入動作資料…');
-  const z=await readBody(fetch(ATL.skin.file+'?v='+window.__V),ATL.skin.gz);const raw=(z[0]===0x1f&&z[1]===0x8b)?await gunzip(z):z;
-  let tot=0;ATL.skin.parts.forEach(([pk,v])=>tot+=v);const SK=new Uint8Array(tot*8);let o=0,q=0;
-  for(const [pk,v,mm] of ATL.skin.parts){MESH[pk].so=q*8;MESH[pk].mm=mm||null;
-    for(let k=0;k<v;k++){const b=(q+k)*8;SK[b]=raw[o+k];SK[b+1]=raw[o+v+k];SK[b+2]=raw[o+2*v+k];SK[b+3]=raw[o+3*v+k];SK[b+4]=raw[o+4*v+k];SK[b+5]=raw[o+5*v+k];SK[b+6]=raw[o+6*v+k];}o+=7*v;q+=v;}
-  SKB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,SKB);gl.bufferData(gl.ARRAY_BUFFER,SK,gl.STATIC_DRAW);
-  MO.ready=true;MO.loading=false;toast('');}
-async function moOpen(){if(!ATL||!ATL.skin||!MESH.length||!MESH.some(m=>m.ready)){toast('模型還在載入，請稍候再開啟動作');setTimeout(()=>toast(''),2500);return;}
+async function moLoad(){if(MO.ready)return;ATL.units.forEach((u,pk)=>{MESH[pk].un=u;});MO.ready=true;}
+async function moOpen(){if(!ATL||!ATL.units||!MESH.length||!MESH.some(m=>m.ready)){toast('模型還在載入，請稍候再開啟動作');setTimeout(()=>toast(''),2500);return;}
   $('#mo').hidden=false;$('#moBtn').setAttribute('aria-pressed','true');
   try{await moLoad();}catch(e){toast('動作資料載入失敗，請重新整理');MO.loading=false;return;}
   MO.on=true;moStart();}
@@ -738,7 +731,7 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.s
 #upd button.sec{background:#e9e2d8;color:#2a2420}
 </style>
 <script>
-window.__NOTES=["肌肉改為「附著點驅動」：貼在骨面上的起點、止點牢牢固定在該骨頭，中間的肌腹依調和插值平滑分布，關節動時整條肌肉沿纖維方向伸縮", "修正前臂肌肉誤黏在骨盆、四肢肌肉黏到對側或遠處骨頭的問題", "肌腹增粗改為沿肌肉作用線徑向縮放，肌腱不變形", "屈膝、屈肘、屈髖、肩上舉的示範角度略收在常見活動範圍內，減少極端角度下的穿插"];
+window.__NOTES=["每條肌肉、每塊骨頭改為獨立單位：骨頭整塊隨關節轉動，肌肉只跟著自己的起點骨、止點骨（跨兩關節的加中間骨）移動，不再被扯成碎片", "肌肉在跨過關節的位置平順過渡，三角肌、胸大肌、斜方肌等大片肌肉保持完整", "修正縫匠肌、股薄肌、半腱肌止於脛骨（鵝足），肱二頭肌起於肩胛骨", "不再需要額外下載綁定資料，打開動作更快"];
 function updBox(title,ver,notes,btns){const d=document.createElement('div');d.id='upd';
  d.innerHTML='<div class="box"><h3>'+title+'</h3><div class="ver">'+ver+'</div><ul>'+notes.map(n=>'<li>'+n+'</li>').join('')+'</ul><div class="row"></div></div>';
  btns.forEach(([t,f,sec])=>{const b=document.createElement('button');b.textContent=t;if(sec)b.className='sec';b.onclick=()=>{d.remove();f&&f();};d.querySelector('.row').appendChild(b);});
