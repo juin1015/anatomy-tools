@@ -563,7 +563,8 @@ async function moLoad(){if(MO.ready||MO.loading)return;MO.loading=true;toast('�
     for(let k=0;k<v;k++){const b=(q+k)*8;SK[b]=raw[o+k];SK[b+1]=raw[o+v+k];SK[b+2]=raw[o+2*v+k];SK[b+3]=raw[o+3*v+k];SK[b+4]=raw[o+4*v+k];SK[b+5]=raw[o+5*v+k];SK[b+6]=raw[o+6*v+k];}o+=7*v;q+=v;}
   SKB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,SKB);gl.bufferData(gl.ARRAY_BUFFER,SK,gl.STATIC_DRAW);
   MO.ready=true;MO.loading=false;toast('');}
-async function moOpen(){$('#mo').hidden=false;$('#moBtn').setAttribute('aria-pressed','true');
+async function moOpen(){if(!ATL||!ATL.skin||!MESH.length||!MESH.some(m=>m.ready)){toast('模型還在載入，請稍候再開啟動作');setTimeout(()=>toast(''),2500);return;}
+  $('#mo').hidden=false;$('#moBtn').setAttribute('aria-pressed','true');
   try{await moLoad();}catch(e){toast('動作資料載入失敗，請重新整理');MO.loading=false;return;}
   MO.on=true;moStart();}
 function moClose(){$('#mo').hidden=true;$('#moBtn').setAttribute('aria-pressed','false');MO.on=false;MESH.forEach(x=>x.ma=0);kick();}
