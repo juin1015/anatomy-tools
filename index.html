@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anatomy tools</title>
-<script>window.__V='4';window.__pre={atlas:fetch('atlas.json?v=4').then(function(r){return r.json()}),a:fetch('model-a.bin?v=4')};</script>
+<script>window.__V='5';window.__pre={atlas:fetch('atlas.json?v=5').then(function(r){return r.json()}),a:fetch('model-a.bin?v=5')};</script>
 <meta name="application-name" content="Anatomy tools">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -63,6 +63,7 @@ button{cursor:pointer}
 <nav class="views" aria-label="視角">
   <button data-v="front" title="正面">前</button><button data-v="back" title="背面">後</button>
   <button data-v="left" title="從左側看">左</button><button data-v="right" title="從右側看">右</button>
+  <button id="moBtn" title="關節動作" aria-label="關節動作" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4.5" r="2"/><path d="M7 21l3-6 3 2v4M10 15l1-6 4 3 3-1M11 9l-4 2"/></svg></button>
   <button data-v="reset" title="重置視角" aria-label="重置視角"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
 </nav>
 <div class="hint" id="hint">拖曳旋轉 · 雙指或滾輪縮放 · 點一下選取肌肉</div>
@@ -97,6 +98,32 @@ button{cursor:pointer}
   <button class="chip" data-layer="d" aria-pressed="true" style="--c:#8a3330"><i></i>深層肌</button>
   <label class="op">肌肉透明度<input type="range" id="alpha" min="15" max="100" value="100" aria-label="肌肉不透明度"></label>
 </div>
+<section class="mo" id="mo" hidden aria-label="關節動作">
+  <div class="mh"><b>關節動作</b><span class="hint2">紅色＝收縮的主動肌，淡色＝被拉長的拮抗肌</span><button class="x" id="moX" aria-label="關閉動作">×</button></div>
+  <div class="groups" id="moG"></div>
+  <div class="groups" id="moM" style="padding-top:0"></div>
+  <div class="mrow"><span id="moSideL">側別</span><div class="segc" id="moSide"><button data-s="R">右</button><button data-s="L">左</button></div>
+    <button id="moPlay" class="pb">暫停</button><input type="range" id="moT" min="0" max="1000" value="0" aria-label="動作角度">
+    <button id="moOnly" class="pb" aria-pressed="false">只看參與肌群</button></div>
+  <div class="mi" id="moInfo"></div>
+</section>
+<style>
+.mo{position:fixed;z-index:4;left:calc(var(--sl) + 12px);bottom:calc(var(--sb) + 70px);width:min(460px,calc(100vw - 24px));background:var(--panel);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(12px);box-shadow:0 8px 30px rgba(0,0,0,.18);padding-bottom:8px}
+.mo .mh{display:flex;align-items:center;gap:8px;padding:10px 12px 0 14px}.mo .mh b{font:600 16px "Noto Serif TC",serif;flex:none}
+.mo .hint2{font-size:11.5px;color:var(--mute);flex:1;line-height:1.3}
+.mo .x{width:36px;height:36px;border-radius:50%;border:0;background:transparent;font-size:20px;color:var(--mute)}
+.mo .groups{padding:8px 12px}
+.mrow{display:flex;align-items:center;gap:8px;padding:2px 12px 4px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.mrow input[type=range]{flex:1;min-width:90px;accent-color:var(--acc)}
+.segc{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.segc button{border:0;background:transparent;height:32px;padding:0 12px;font-size:13px}
+.segc button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pb{height:32px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:transparent;font-size:13px}.pb[aria-pressed=true]{background:var(--accbg);border-color:var(--acc);color:var(--acc)}
+.mi{padding:0 14px;font-size:13px;max-height:22vh;overflow:auto}.mi p{margin:6px 0;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.mi b{font-weight:600;margin-right:4px;font-size:12px;padding:2px 8px;border-radius:8px}.mi .ag{background:#c62f22;color:#fff}.mi .an{background:#e8d9cc;color:#5a4a3e}
+.mi button{border:0;background:transparent;padding:2px 4px;font-size:13px;color:var(--ink);text-decoration:underline dotted;text-underline-offset:3px}.mi small{color:var(--mute)}
+#moBtn[aria-pressed=true]{background:var(--accbg);border-color:var(--acc);color:var(--acc)}
+@media (max-width:899px){.mo{left:8px;right:8px;width:auto;bottom:calc(var(--sb) + 66px)}.mo .hint2{display:none}}
+</style>
 <section class="card" id="card" aria-live="polite">
   <button class="x" id="cardX" aria-label="取消選取">×</button>
   <div class="tag" id="cTag"></div>
@@ -192,21 +219,28 @@ const m4={
 const clampF=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 // ---------- shaders ----------
-const VS=`attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute vec3 f;attribute float t;
-uniform mat4 VP;uniform vec3 qmin;uniform vec3 qsize;varying vec3 vn;varying vec3 vc;varying vec3 vw;varying vec3 vf;varying float vt;
-void main(){vec3 w=qmin+p*qsize;vn=n;vc=c;vw=w;vf=f;vt=t;gl_Position=VP*vec4(w,1.0);}`;
+const VS=`attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute vec3 f;attribute float t;attribute vec3 sk;
+uniform mat4 VP;uniform vec3 qmin;uniform vec3 qsize;uniform float rig;uniform float act;uniform vec4 B[87];
+varying vec3 vn;varying vec3 vc;varying vec3 vw;varying vec3 vf;varying float vt;varying vec3 vp;
+vec3 xp(int s,vec3 q){return vec3(dot(B[s*3].xyz,q)+B[s*3].w,dot(B[s*3+1].xyz,q)+B[s*3+1].w,dot(B[s*3+2].xyz,q)+B[s*3+2].w);}
+vec3 xv(int s,vec3 q){return vec3(dot(B[s*3].xyz,q),dot(B[s*3+1].xyz,q),dot(B[s*3+2].xyz,q));}
+void main(){vec3 w=qmin+p*qsize;vc=c;vw=w;vt=t;vec3 nn=n;vec3 ff=f;vec3 pw=w;
+ if(rig>0.5){int a=int(sk.x+0.5);int b=int(sk.y+0.5);float k=sk.z/255.0;
+  pw=xp(a,w)*k+xp(b,w)*(1.0-k);nn=xv(a,n)*k+xv(b,n)*(1.0-k);ff=xv(a,f)*k+xv(b,f)*(1.0-k);
+  pw+=normalize(nn+vec3(1e-5))*act*(act>0.0?0.32:0.12)*(1.0-t);}
+ vn=nn;vf=ff;vp=pw;gl_Position=VP*vec4(pw,1.0);}`;
 const FS=`#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec3 vn;varying vec3 vc;varying vec3 vw;varying vec3 vf;varying float vt;
+varying vec3 vn;varying vec3 vc;varying vec3 vw;varying vec3 vf;varying float vt;varying vec3 vp;uniform float act;
 uniform vec3 eye;uniform vec3 L;uniform vec3 tint;uniform float tk;uniform float al;uniform float mat;uniform float detail;uniform vec3 sky;uniform vec3 gnd;
 float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float noise(vec3 x){vec3 i=floor(x);vec3 q=fract(x);q=q*q*(3.0-2.0*q);
  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),q.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),q.x),q.y),
             mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),q.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),q.x),q.y),q.z);}
-void main(){vec3 N=normalize(vn);if(!gl_FrontFacing)N=-N;vec3 V=normalize(eye-vw);vec3 H=normalize(L+V);
+void main(){vec3 N=normalize(vn);if(!gl_FrontFacing)N=-N;vec3 V=normalize(eye-vp);vec3 H=normalize(L+V);
  float d=max(dot(N,L),0.0);vec3 col;float spec;
  if(mat<0.5){
   vec3 F=vf-N*dot(vf,N);float lf=length(F);vec3 T=lf>0.001?F/lf:normalize(cross(N,vec3(0.0,1.0,0.0)+vec3(0.001)));
@@ -228,6 +262,7 @@ void main(){vec3 N=normalize(vn);if(!gl_FrontFacing)N=-N;vec3 V=normalize(eye-vw
   float cw=smoothstep(0.3,0.8,vt);col=mix(bone,cart,cw);
   spec=pow(max(dot(N,H),0.0),mix(22.0,70.0,cw))*mix(0.12,0.42,cw);
  }
+ if(mat<0.5)col=act>0.0?mix(col,vec3(0.93,0.15,0.11),act*0.6):mix(col,vec3(0.86,0.76,0.68),-act*0.5);
  col=mix(col,tint,tk);
  float rim=pow(1.0-max(dot(N,V),0.0),3.0);
  vec3 hemi=mix(gnd,sky,N.y*0.5+0.5);
@@ -236,7 +271,7 @@ void main(){vec3 N=normalize(vn);if(!gl_FrontFacing)N=-N;vec3 V=normalize(eye-vw
 const PFS=`precision mediump float;uniform vec3 id;void main(){gl_FragColor=vec4(id,1.0);}`;
 function prog(vs,fs){const mk=(t,s)=>{const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(h));return h;};
   const p=gl.createProgram();gl.attachShader(p,mk(gl.VERTEX_SHADER,vs));gl.attachShader(p,mk(gl.FRAGMENT_SHADER,fs));
-  ['p','n','c','f','t'].forEach((a,i)=>gl.bindAttribLocation(p,i,a));gl.linkProgram(p);
+  ['p','n','c','f','t','sk'].forEach((a,i)=>gl.bindAttribLocation(p,i,a));gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
   const u={};const nU=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<nU;i++){const nm=gl.getActiveUniform(p,i).name;u[nm]=gl.getUniformLocation(p,nm);}return {p,u};}
 const P=prog(VS,FS),PK=prog(VS,PFS);
@@ -259,6 +294,7 @@ function visible(m){if(!m.ready)return false;const e=m.e;
   if(S.sel&&S.iso) return e===S.sel||(e.kind!=='muscle'&&e.kind!=='tendon'&&S.layers.b);
   if(e===S.sel) return true;return !!S.layers[e.layer];}
 function alphaOf(m){const e=m.e;if(e===S.sel)return 1;
+  if(MO.on&&MO.only&&(e.kind==='muscle'||e.kind==='tendon'))return m.ma?1:0.07;
   if(e.layer==='b') return (S.sel&&S.fade&&S.sel.layer==='b')?0.35:1;
   let a=S.alpha;if(S.sel&&S.fade)a=Math.min(a,0.2);return a;}
 
@@ -280,10 +316,13 @@ function bindMesh(m,withCol){
   gl.vertexAttribPointer(1,3,gl.BYTE,true,4,m.no);
   gl.vertexAttribPointer(3,3,gl.BYTE,true,4,m.fo);
   gl.vertexAttribPointer(4,1,gl.UNSIGNED_BYTE,true,4,m.fo+3);
+  if(MO.on&&SKB){gl.bindBuffer(gl.ARRAY_BUFFER,SKB);gl.enableVertexAttribArray(5);gl.vertexAttribPointer(5,3,gl.UNSIGNED_BYTE,false,4,m.so);gl.bindBuffer(gl.ARRAY_BUFFER,VB);}
+  else{gl.disableVertexAttribArray(5);gl.vertexAttrib3f(5,0,0,255);}
   if(withCol){if(m.co!=null){gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,3,gl.UNSIGNED_BYTE,true,3,m.co);}
     else{gl.disableVertexAttribArray(2);const c=m.e.col;gl.vertexAttrib3f(2,c[0],c[1],c[2]);}}
 }
-function setCommon(pr){gl.uniformMatrix4fv(pr.u.VP,false,VPm);gl.uniform3fv(pr.u.qmin,ATL.qmin);gl.uniform3fv(pr.u.qsize,ATL.qsize);}
+function setCommon(pr){gl.uniformMatrix4fv(pr.u.VP,false,VPm);gl.uniform3fv(pr.u.qmin,ATL.qmin);gl.uniform3fv(pr.u.qsize,ATL.qsize);
+  gl.uniform1f(pr.u.rig,MO.on&&SKB?1:0);if(MO.on&&SKB)gl.uniform4fv(pr.u['B[0]'],MO.B);gl.uniform1f(pr.u.act,0);}
 function draw(){
   camMats();gl.viewport(0,0,W,H);gl.clearColor(TH.bg[0],TH.bg[1],TH.bg[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   if(!ATL)return;
@@ -295,7 +334,7 @@ function draw(){
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,IB);
   const opq=[],trn=[];
   for(const m of MESH){if(!visible(m))continue;const a=alphaOf(m);(a>0.99?opq:trn).push([m,a]);}
-  const one=([m,a])=>{bindMesh(m,true);gl.uniform1f(u.tk,m.e===S.sel?0.6:0);gl.uniform1f(u.al,a);gl.uniform1f(u.mat,(m.e.kind==='bone'||m.e.kind==='cart')?1:0);gl.uniform1f(u.detail,clampF((150-cam.dist)/100,0,1));gl.drawElements(gl.TRIANGLES,m.i,gl.UNSIGNED_SHORT,m.io);};
+  const one=([m,a])=>{bindMesh(m,true);gl.uniform1f(u.tk,m.e===S.sel?0.6:0);gl.uniform1f(u.al,a);gl.uniform1f(u.mat,(m.e.kind==='bone'||m.e.kind==='cart')?1:0);gl.uniform1f(u.act,MO.on&&m.ma?m.ma*(0.25+0.75*MO.u):0);gl.uniform1f(u.detail,clampF((150-cam.dist)/100,0,1));gl.drawElements(gl.TRIANGLES,m.i,gl.UNSIGNED_SHORT,m.io);};
   gl.disable(gl.BLEND);gl.depthMask(true);opq.forEach(one);
   if(trn.length){trn.forEach(x=>{const c=x[0].c;x[2]=(c[0]-eye[0])**2+(c[1]-eye[1])**2+(c[2]-eye[2])**2;});trn.sort((a,b)=>b[2]-a[2]);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);trn.forEach(one);gl.depthMask(true);gl.disable(gl.BLEND);}
@@ -323,6 +362,7 @@ function loop(){
   const ap=(a,b)=>{const d=b-a;if(Math.abs(d)>1e-4){moving=true;return a+d*k;}return b;};
   cam.yaw=ap(cam.yaw,goal.yaw);cam.pitch=ap(cam.pitch,goal.pitch);cam.dist=ap(cam.dist,goal.dist);
   for(let i=0;i<3;i++)cam.t[i]=ap(cam.t[i],goal.t[i]);
+  if(moTick(performance.now()))dirty=true;
   if(moving||dirty){draw();dirty=false;}
   requestAnimationFrame(loop);}
 for(let i=0;i<5;i++)gl.enableVertexAttribArray(i);
@@ -353,12 +393,168 @@ window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
   else if(e.key==='ArrowDown')goal.pitch=clampF(goal.pitch-0.2,-1.45,1.45);else if(e.key==='+'||e.key==='=')goal.dist=clampF(goal.dist*0.85,8,520);
   else if(e.key==='-')goal.dist=clampF(goal.dist/0.85,8,520);else if(e.key==='Escape')select(null);});
 
+// ---------- motion: joint movements with skinned muscles ----------
+const MO={on:false,ready:false,loading:false,play:true,u:0,t0:0,ph:0,side:'R',g:0,m:0,only:false,B:new Float32Array(87*4)};
+let SKB=null;
+const rad=d=>d*Math.PI/180;
+function rotM(a,t){const [x,y,z]=nrm(a),c=Math.cos(t),s=Math.sin(t),k=1-c;
+  return [c+x*x*k,x*y*k-z*s,x*z*k+y*s, y*x*k+z*s,c+y*y*k,y*z*k-x*s, z*x*k-y*s,z*y*k+x*s,c+z*z*k];}
+function mm3(A,B){const C=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)C[i*3+j]=A[i*3]*B[j]+A[i*3+1]*B[3+j]+A[i*3+2]*B[6+j];return C;}
+function poseB(list){
+  const R=ATL.rig,n=R.seg.length,Rl=[],Ml=[];
+  for(let s=0;s<n;s++)Rl.push([1,0,0,0,1,0,0,0,1]);
+  for(const [s,ax,deg] of list){if(s<0||!deg)continue;Rl[s]=mm3(Rl[s],rotM(ax,rad(deg)));}
+  for(let s=0;s<n;s++){const p=R.pivot[s],r=Rl[s];
+    const t=[p[0]-(r[0]*p[0]+r[1]*p[1]+r[2]*p[2]),p[1]-(r[3]*p[0]+r[4]*p[1]+r[5]*p[2]),p[2]-(r[6]*p[0]+r[7]*p[1]+r[8]*p[2])];
+    let M=[r[0],r[1],r[2],t[0],r[3],r[4],r[5],t[1],r[6],r[7],r[8],t[2]];
+    const pa=R.parent[s];if(pa>=0){const P=Ml[pa];const o=new Array(12);
+      for(let i=0;i<3;i++){for(let j=0;j<3;j++)o[i*4+j]=P[i*4]*M[j]+P[i*4+1]*M[4+j]+P[i*4+2]*M[8+j];
+        o[i*4+3]=P[i*4]*M[3]+P[i*4+1]*M[7]+P[i*4+2]*M[11]+P[i*4+3];}M=o;}
+    Ml.push(M);}
+  for(let s=0;s<n;s++)for(let k=0;k<12;k++)MO.B[s*12+k]=Ml[s][k];}
+const SI=(nm,sd)=>ATL.rig.seg.indexOf(sd?nm+'_'+sd:nm);
+const SG=sd=>sd==='L'?1:-1;
+const JJ=sd=>ATL.rig.J[sd];
+const dn=(a,b)=>nrm(sb(b,a));
+const px=v=>v[0]<0?[-v[0],-v[1],-v[2]]:v;           // axis pointing to subject's left (+x)
+const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
+const F={
+ shFlex:(sd,a)=>{const h=a>0?a*2/3:a,s=a>0?a/3:0;return [[SI('HUM',sd),X,-h],[SI('SCAP',sd),JJ(sd).SN,SG(sd)*s],[SI('CLAV',sd),Z,SG(sd)*s*0.3]];},
+ shAbd:(sd,a)=>{const h=a>0?a*2/3:a,s=a>0?a/3:0;return [[SI('HUM',sd),Z,SG(sd)*h],[SI('SCAP',sd),JJ(sd).SN,SG(sd)*s],[SI('CLAV',sd),Z,SG(sd)*s*0.3]];},
+ shRot:(sd,a)=>[[SI('ULNA',sd),px(JJ(sd).ELax),-90],[SI('HUM',sd),dn(JJ(sd).GH,JJ(sd).EL),SG(sd)*a]],
+ scElev:(sd,a)=>[[SI('CLAV',sd),Z,SG(sd)*a]],
+ scProt:(sd,a)=>[[SI('CLAV',sd),Y,-SG(sd)*a]],
+ scRot:(sd,a)=>[[SI('SCAP',sd),JJ(sd).SN,SG(sd)*a],[SI('CLAV',sd),Z,SG(sd)*Math.max(a,0)*0.25]],
+ elbow:(sd,a)=>[[SI('ULNA',sd),px(JJ(sd).ELax),-a]],
+ pron:(sd,a)=>[[SI('ULNA',sd),px(JJ(sd).ELax),-90],[SI('RAD',sd),dn(JJ(sd).RH,JJ(sd).UH),SG(sd)*a]],
+ wrFlex:(sd,a)=>[[SI('HAND',sd),X,-a]],
+ wrDev:(sd,a)=>[[SI('HAND',sd),Z,SG(sd)*a]],
+ thumb:(sd,a)=>{const j=JJ(sd),k=nrm(cr(j.TA,Z));return [[SI('THUMB',sd),Z,-SG(sd)*a*0.55],[SI('THUMB',sd),k,a],[SI('THUMB',sd),j.TA,SG(sd)*a*0.6]];},
+ trFlex:(sd,a)=>[[SI('LUMB_A'),X,a*0.3],[SI('LUMB_B'),X,a*0.3],[SI('THORAX'),X,a*0.4]],
+ trLat:(sd,a)=>[[SI('LUMB_A'),Z,-SG(sd)*a*0.3],[SI('LUMB_B'),Z,-SG(sd)*a*0.3],[SI('THORAX'),Z,-SG(sd)*a*0.4]],
+ trRot:(sd,a)=>[[SI('LUMB_A'),Y,SG(sd)*a*0.1],[SI('LUMB_B'),Y,SG(sd)*a*0.15],[SI('THORAX'),Y,SG(sd)*a*0.75]],
+ nkFlex:(sd,a)=>[[SI('NECK_A'),X,a*0.35],[SI('NECK_B'),X,a*0.35],[SI('HEAD'),X,a*0.3]],
+ nkLat:(sd,a)=>[[SI('NECK_A'),Z,-SG(sd)*a*0.35],[SI('NECK_B'),Z,-SG(sd)*a*0.35],[SI('HEAD'),Z,-SG(sd)*a*0.3]],
+ nkRot:(sd,a)=>[[SI('NECK_A'),Y,SG(sd)*a*0.2],[SI('NECK_B'),Y,SG(sd)*a*0.3],[SI('HEAD'),Y,SG(sd)*a*0.5]],
+ hipFlex:(sd,a)=>[[SI('FEM',sd),X,-a]],
+ hipAbd:(sd,a)=>[[SI('FEM',sd),Z,SG(sd)*a]],
+ hipRot:(sd,a)=>[[SI('FEM',sd),dn(JJ(sd).HIP,JJ(sd).KN),SG(sd)*a]],
+ knee:(sd,a)=>[[SI('LEG',sd),X,a]],
+ kneeRot:(sd,a)=>[[SI('LEG',sd),X,70],[SI('LEG',sd),dn(JJ(sd).KN,JJ(sd).AN),SG(sd)*a]],
+ ankle:(sd,a)=>[[SI('TALUS',sd),px(JJ(sd).ANax),-a]],
+ inv:(sd,a)=>[[SI('SUBF',sd),JJ(sd).STax,-SG(sd)*a]],
+};
+const HAM=['biceps-femoris','semitendinosus','semimembranosus'],QUAD=['rectus-femoris','vastus-lateralis','vastus-medialis','vastus-intermedius'];
+const ES=['iliocostalis','longissimus','spinalis','multifidus','semispinalis','rotatores'],RHO=['rhomboid-major','rhomboid-minor'];
+const ADD=['adductor-longus','adductor-brevis','adductor-magnus','adductor-minimus','gracilis','pectineus'],ER6=['piriformis','gemelli','obturator-internus','obturator-externus','quadratus-femoris'];
+const WF=['flexor-carpi-radialis','flexor-carpi-ulnaris','palmaris-longus'],WE=['extensor-carpi-radialis-longus','extensor-carpi-radialis-brevis','extensor-carpi-ulnaris'];
+// [group, view, joint pivot key, motions: [name, fn, from, to, agonists, antagonists, bilateral]]
+const MOTIONS=[
+ ['肩關節','front','GH',[
+  ['屈曲','shFlex',0,170,['deltoid','pectoralis-major','coracobrachialis','biceps-brachii','serratus-anterior','trapezius'],['latissimus-dorsi','teres-major','triceps-brachii'],0,'side'],
+  ['伸展','shFlex',0,-50,['latissimus-dorsi','teres-major','triceps-brachii','deltoid'],['pectoralis-major','coracobrachialis','biceps-brachii'],0,'side'],
+  ['外展','shAbd',0,170,['deltoid','supraspinatus','serratus-anterior','trapezius'],['latissimus-dorsi','teres-major','pectoralis-major']],
+  ['內收','shAbd',90,0,['latissimus-dorsi','teres-major','pectoralis-major','coracobrachialis'],['deltoid','supraspinatus']],
+  ['內旋','shRot',0,70,['subscapularis','pectoralis-major','latissimus-dorsi','teres-major'],['infraspinatus','teres-minor']],
+  ['外旋','shRot',0,-80,['infraspinatus','teres-minor'],['subscapularis','pectoralis-major','latissimus-dorsi','teres-major']]]],
+ ['肩胛骨','back','SC',[
+  ['上提','scElev',0,22,['trapezius','levator-scapulae','rhomboid-major','rhomboid-minor'],['pectoralis-minor','subclavius','serratus-anterior']],
+  ['下壓','scElev',0,-8,['trapezius','pectoralis-minor','subclavius','latissimus-dorsi'],['levator-scapulae','rhomboid-major','rhomboid-minor']],
+  ['前突','scProt',0,20,['serratus-anterior','pectoralis-minor','pectoralis-major'],RHO.concat(['trapezius'])],
+  ['後縮','scProt',0,-18,RHO.concat(['trapezius']),['serratus-anterior','pectoralis-minor']],
+  ['上旋','scRot',0,50,['trapezius','serratus-anterior'],RHO.concat(['levator-scapulae','pectoralis-minor'])],
+  ['下旋','scRot',30,-10,RHO.concat(['levator-scapulae','pectoralis-minor']),['trapezius','serratus-anterior']]]],
+ ['肘與前臂','side','EL',[
+  ['肘屈曲','elbow',0,140,['biceps-brachii','brachialis','brachioradialis','pronator-teres'],['triceps-brachii','anconeus']],
+  ['肘伸展','elbow',140,0,['triceps-brachii','anconeus'],['biceps-brachii','brachialis','brachioradialis']],
+  ['旋前','pron',0,80,['pronator-teres','pronator-quadratus','brachioradialis'],['supinator','biceps-brachii']],
+  ['旋後','pron',80,0,['supinator','biceps-brachii'],['pronator-teres','pronator-quadratus']]]],
+ ['腕與手','front','WR',[
+  ['腕屈曲','wrFlex',0,75,WF.concat(['flexor-digitorum-superficialis','flexor-digitorum-profundus']),WE.concat(['extensor-digitorum'])],
+  ['腕伸展','wrFlex',0,-65,WE.concat(['extensor-digitorum']),WF],
+  ['橈側偏移','wrDev',0,20,['flexor-carpi-radialis','extensor-carpi-radialis-longus','extensor-carpi-radialis-brevis','abductor-pollicis-longus'],['flexor-carpi-ulnaris','extensor-carpi-ulnaris']],
+  ['尺側偏移','wrDev',0,-32,['flexor-carpi-ulnaris','extensor-carpi-ulnaris'],['flexor-carpi-radialis','extensor-carpi-radialis-longus','extensor-carpi-radialis-brevis']],
+  ['拇指對掌','thumb',0,45,['thenar','flexor-pollicis-longus','adductor-pollicis'],['extensor-pollicis-longus','extensor-pollicis-brevis','abductor-pollicis-longus']]]],
+ ['軀幹（胸腰椎）','side','THORAX',[
+  ['屈曲','trFlex',0,60,['rectus-abdominis','external-oblique','internal-oblique','psoas-major'],ES,1],
+  ['伸展','trFlex',0,-25,ES.concat(['quadratus-lumborum']),['rectus-abdominis','external-oblique','internal-oblique'],1],
+  ['側屈','trLat',0,30,['quadratus-lumborum','external-oblique','internal-oblique','iliocostalis','longissimus','intertransversarii'],['quadratus-lumborum@opp','external-oblique@opp','internal-oblique@opp'],0,'front'],
+  ['旋轉','trRot',0,40,['internal-oblique','external-oblique@opp','multifidus@opp','rotatores@opp'],['internal-oblique@opp','external-oblique'],0,'front']]],
+ ['頸椎','side','NECK_A',[
+  ['屈曲','nkFlex',0,45,['sternocleidomastoid','scalenus-anterior','prevertebral'],['splenius-capitis','splenius-cervicis','semispinalis','trapezius','suboccipital'],1],
+  ['伸展','nkFlex',0,-55,['splenius-capitis','splenius-cervicis','semispinalis','trapezius','levator-scapulae','suboccipital'],['sternocleidomastoid','prevertebral'],1],
+  ['側屈','nkLat',0,40,['sternocleidomastoid','scalenus-anterior','scalenus-medius','scalenus-posterior','splenius-capitis','trapezius','levator-scapulae'],['sternocleidomastoid@opp','scalenus-medius@opp','trapezius@opp'],0,'front'],
+  ['旋轉','nkRot',0,70,['sternocleidomastoid@opp','splenius-capitis','splenius-cervicis','suboccipital','trapezius@opp'],['sternocleidomastoid','splenius-capitis@opp'],0,'front']]],
+ ['髖關節','front','HIP',[
+  ['屈曲','hipFlex',0,100,['iliacus','psoas-major','rectus-femoris','sartorius','tensor-fasciae-latae','pectineus'],['gluteus-maximus'].concat(HAM),0,'side'],
+  ['伸展','hipFlex',0,-25,['gluteus-maximus','adductor-magnus'].concat(HAM),['iliacus','psoas-major','rectus-femoris'],0,'side'],
+  ['外展','hipAbd',0,40,['gluteus-medius','gluteus-minimus','tensor-fasciae-latae','sartorius'],ADD],
+  ['內收','hipAbd',35,-5,ADD,['gluteus-medius','gluteus-minimus','tensor-fasciae-latae']],
+  ['內旋','hipRot',0,35,['gluteus-medius','gluteus-minimus','tensor-fasciae-latae'],ER6.concat(['gluteus-maximus'])],
+  ['外旋','hipRot',0,-45,ER6.concat(['gluteus-maximus','sartorius']),['gluteus-minimus','tensor-fasciae-latae']]]],
+ ['膝關節','side','KN',[
+  ['屈曲','knee',0,130,HAM.concat(['gastrocnemius','gracilis','sartorius','popliteus']),QUAD],
+  ['伸展','knee',130,0,QUAD.concat(['articularis-genus']),HAM],
+  ['內旋（屈膝時）','kneeRot',0,20,['popliteus','semitendinosus','semimembranosus','gracilis','sartorius'],['biceps-femoris']],
+  ['外旋（屈膝時）','kneeRot',0,-25,['biceps-femoris'],['popliteus','semitendinosus','semimembranosus']]]],
+ ['踝與足','side','AN',[
+  ['背屈','ankle',0,20,['tibialis-anterior','extensor-digitorum-longus','extensor-hallucis-longus','fibularis-tertius'],['gastrocnemius','soleus']],
+  ['蹠屈','ankle',0,-45,['gastrocnemius','soleus','plantaris','tibialis-posterior','fibularis-longus','fibularis-brevis','flexor-hallucis-longus','flexor-digitorum-longus'],['tibialis-anterior','extensor-digitorum-longus','extensor-hallucis-longus']],
+  ['內翻','inv',0,30,['tibialis-posterior','tibialis-anterior','flexor-digitorum-longus','flexor-hallucis-longus'],['fibularis-longus','fibularis-brevis','fibularis-tertius']],
+  ['外翻','inv',0,-15,['fibularis-longus','fibularis-brevis','fibularis-tertius','extensor-digitorum-longus'],['tibialis-posterior','tibialis-anterior']]]],
+];
+const curM=()=>MOTIONS[MO.g][3][MO.m];
+const isLimb=()=>!['軀幹（胸腰椎）','頸椎'].includes(MOTIONS[MO.g][0]);
+function roles(){const m=curM(),sd=MO.side,op=sd==='L'?'R':'L',bi=!!m[6];
+  for(const x of MESH)x.ma=0;
+  const mark=(list,v)=>list.forEach(s=>{const [id,opp]=s.split('@');const want=opp?op:sd;
+    for(const x of MESH)if(x.e.id===id&&(bi||x.side===want||x.side==='M'))x.ma=v;});
+  mark(m[5],-1);mark(m[4],1);}
+function moPose(){const m=curM();const a=m[2]+(m[3]-m[2])*MO.u;poseB(F[m[1]](MO.side,a));}
+function moFocus(){const g=MOTIONS[MO.g],J=ATL.rig.J[MO.side],vw=curM()[7]||g[1];let p;
+  const k=g[2];p=J[k]||ATL.rig.pivot[SI(k)];
+  if(k==='SC')p=[J.SC[0]*0.5+J.AC[0]*0.5,J.AC[1]-6,J.AC[2]];
+  const dist={GH:120,SC:95,EL:95,WR:70,THORAX:190,NECK_A:85,HIP:150,KN:120,AN:85}[k]||120;
+  const sideYaw=MO.side==='L'?Math.PI/2:-Math.PI/2;
+  const v=vw==='front'?(MO.side==='L'?0.45:-0.45):vw==='back'?Math.PI+(MO.side==='L'?-0.45:0.45):sideYaw;
+  const ph=window.innerWidth<900,dd=ph?dist*1.45:dist;goal.t=[p[0],p[1]+(k==='GH'?-8:k==='HIP'?-15:0)-(ph?dd*0.07:0),p[2]];goal.dist=dd;goal.yaw=nearestYaw(v);goal.pitch=0.08;}
+function moInfo(){const m=curM();const nm=id=>{const e=ENT.find(e=>e.id===id.split('@')[0]);return e?`<button data-id="${e.id}">${esc(e.zh)}${id.includes('@opp')?'<small>（對側）</small>':''}</button>`:'';};
+  $('#moInfo').innerHTML=`<p><b class="ag">主動肌</b>${m[4].map(nm).join('')}</p><p><b class="an">拮抗肌</b>${m[5].map(nm).join('')}</p>`;
+  $('#moInfo').querySelectorAll('button').forEach(b=>b.onclick=()=>select(ENT.find(e=>e.id===b.dataset.id),false));}
+function moRender(){
+  $('#moG').innerHTML=MOTIONS.map((g,i)=>`<button data-i="${i}" aria-pressed="${i===MO.g}">${g[0]}</button>`).join('');
+  $('#moM').innerHTML=MOTIONS[MO.g][3].map((m,i)=>`<button data-i="${i}" aria-pressed="${i===MO.m}">${m[0]}</button>`).join('');
+  $('#moG').querySelectorAll('button').forEach(b=>b.onclick=()=>{MO.g=+b.dataset.i;MO.m=0;moStart();});
+  $('#moM').querySelectorAll('button').forEach(b=>b.onclick=()=>{MO.m=+b.dataset.i;moStart();});
+  $('#moSide').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===MO.side));
+  $('#moSideL').textContent=isLimb()?'側別':'方向';
+  $('#moPlay').textContent=MO.play?'暫停':'播放';$('#moOnly').setAttribute('aria-pressed',MO.only);}
+function moStart(fly=true){roles();MO.ph=0;MO.t0=performance.now();MO.play=true;moRender();moInfo();if(fly)moFocus();kick();}
+async function moLoad(){if(MO.ready||MO.loading)return;MO.loading=true;toast('載入動作資料…');
+  const z=await readBody(fetch(ATL.skin.file+'?v='+window.__V),ATL.skin.gz);const raw=(z[0]===0x1f&&z[1]===0x8b)?await gunzip(z):z;
+  let tot=0;ATL.skin.parts.forEach(([pk,v])=>tot+=v);const SK=new Uint8Array(tot*4);let o=0,q=0;
+  for(const [pk,v] of ATL.skin.parts){MESH[pk].so=q*4;for(let k=0;k<v;k++){SK[(q+k)*4]=raw[o+k];SK[(q+k)*4+1]=raw[o+v+k];SK[(q+k)*4+2]=raw[o+2*v+k];}o+=3*v;q+=v;}
+  SKB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,SKB);gl.bufferData(gl.ARRAY_BUFFER,SK,gl.STATIC_DRAW);
+  MO.ready=true;MO.loading=false;toast('');}
+async function moOpen(){$('#mo').hidden=false;$('#moBtn').setAttribute('aria-pressed','true');
+  try{await moLoad();}catch(e){toast('動作資料載入失敗，請重新整理');MO.loading=false;return;}
+  MO.on=true;moStart();}
+function moClose(){$('#mo').hidden=true;$('#moBtn').setAttribute('aria-pressed','false');MO.on=false;MESH.forEach(x=>x.ma=0);kick();}
+function moTick(now){if(!MO.on)return false;
+  if(MO.play){MO.ph=(now-MO.t0)/4200;MO.u=0.5-0.5*Math.cos(MO.ph*2*Math.PI);$('#moT').value=Math.round(MO.u*1000);}
+  moPose();return MO.play;}
+
 // ---------- views ----------
 function nearestYaw(y){return y+Math.round((cam.yaw-y)/(2*Math.PI))*2*Math.PI;}
 function setView(v){const V={front:0,back:Math.PI,left:Math.PI/2,right:-Math.PI/2};
   if(v==='reset'){goal.t=[0,86,0];goal.yaw=nearestYaw(0.35);goal.pitch=0.06;goal.dist=W/H<0.7?335:290;return;}
   goal.yaw=nearestYaw(V[v]);goal.pitch=0.04;}
-document.querySelectorAll('.views button').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
+document.querySelectorAll('.views button[data-v]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
+$('#moBtn').onclick=()=>MO.on||!$('#mo').hidden?moClose():moOpen();$('#moX').onclick=moClose;
+$('#moPlay').onclick=()=>{MO.play=!MO.play;if(MO.play)MO.t0=performance.now()-Math.acos(1-2*MO.u)/(2*Math.PI)*4200;moRender();kick();};
+$('#moT').oninput=e=>{MO.play=false;MO.u=e.target.value/1000;moRender();kick();};
+$('#moOnly').onclick=()=>{MO.only=!MO.only;moRender();kick();};
+$('#moSide').querySelectorAll('button').forEach(b=>b.onclick=()=>{MO.side=b.dataset.s;moStart();});
 function focusSel(){const e=S.sel;if(!e)return;
   let ms=MESH.filter(m=>m.e===e&&m.side!=='R');if(!ms.length)ms=MESH.filter(m=>m.e===e);if(!ms.length)return;
   const mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];ms.forEach(m=>{for(let i=0;i<3;i++){mn[i]=Math.min(mn[i],m.b[0][i]);mx[i]=Math.max(mx[i],m.b[1][i]);}});
@@ -489,7 +685,7 @@ async function boot(){
   const nm=ENT.filter(isMus).length;$('#stat').textContent=`真實模型 · ${nm} 肌肉 · ${ENT.length-nm} 骨骼`;
   $('#loading').remove();renderChips();renderList(true);resize();setView('reset');Object.assign(cam,{dist:goal.dist,t:goal.t.slice()});kick();
   setTimeout(hideHint,7000);
-  window.__anat={S,goal,cam,ENT:()=>ENT,select:id=>select(ENT.find(e=>e.id===id)),tap,setView};
+  window.__anat={MO,MOTIONS,moOpen,moStart,moRender,S,goal,cam,ENT:()=>ENT,select:id=>select(ENT.find(e=>e.id===id)),tap,setView};
   // second pack: deep muscles in the background
   toast('深層肌肉載入中…');
   try{const zB=await readBody(fetch(B.file+'?v='+window.__V),B.gz,(g,t)=>toast(`深層肌肉載入中… ${Math.round(g/t*100)}%`));
@@ -514,7 +710,7 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.s
 #upd button.sec{background:#e9e2d8;color:#2a2420}
 </style>
 <script>
-window.__NOTES=["修正肩胛骨後方肌肉穿出骨頭（前鋸肌、上後鋸肌、肩胛下肌）", "腹直肌上段改為貼在肋軟骨與劍突上方", "腹直肌中間加上白線（linea alba）肌腱", "關節軟骨只標在真正的關節面，肩胛骨、肋骨、脊椎不再誤標藍色", "之後每次更新都會跳出版本與更新內容"];
+window.__NOTES=["新增「關節動作」：右側工具列的人形按鈕，可播放肩、肩胛骨、肘與前臂、腕與手、軀幹、頸椎、髖、膝、踝共 40 個動作", "收縮中的主動肌會變紅、鼓起；被拉長的拮抗肌變淡", "可切換左右側、暫停後用滑桿調角度，或只顯示參與的肌群", "點主動肌／拮抗肌名稱可直接查看起止點", "肩關節屈曲與外展會帶動肩胛骨一起上旋（肩肱節律）"];
 function updBox(title,ver,notes,btns){const d=document.createElement('div');d.id='upd';
  d.innerHTML='<div class="box"><h3>'+title+'</h3><div class="ver">'+ver+'</div><ul>'+notes.map(n=>'<li>'+n+'</li>').join('')+'</ul><div class="row"></div></div>';
  btns.forEach(([t,f,sec])=>{const b=document.createElement('button');b.textContent=t;if(sec)b.className='sec';b.onclick=()=>{d.remove();f&&f();};d.querySelector('.row').appendChild(b);});
