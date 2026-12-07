@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anatomy tools</title>
-<script>window.__V='6';window.__pre={atlas:fetch('atlas.json?v=6').then(function(r){return r.json()}),a:fetch('model-a.bin?v=6')};</script>
+<script>window.__V='7';window.__pre={atlas:fetch('atlas.json?v=7').then(function(r){return r.json()}),a:fetch('model-a.bin?v=7')};</script>
 <meta name="application-name" content="Anatomy tools">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -237,8 +237,8 @@ void main(){vec3 w=qmin+p*qsize;vc=c;vw=w;vt=t;vec3 nn=n;vec3 ff=f;vec3 pw=w;
   if(mus>0.5){vec3 d=mI-mO;float tt=clamp(dot(w-mO,d)/max(dot(d,d),1e-4),0.0,1.0);
    vec3 a2=mix(mO2,mI2,tt);vec3 d2=normalize(mI2-mO2+vec3(1e-5));vec3 r=pw-a2;r-=d2*dot(r,d2);
    float prof=smoothstep(0.0,0.3,tt)*smoothstep(1.0,0.7,tt)*(1.0-t);
-   float sc=clamp(inversesqrt(max(lam,0.2)),0.82,1.4)-1.0+max(act,0.0)*0.07;
-   pw+=normalize(nn+vec3(1e-5))*min(length(r),1.8)*sc*prof;}}
+   float sc=clamp(inversesqrt(max(lam,0.2)),0.9,1.25)-1.0+max(act,0.0)*0.05;
+   pw+=r*sc*prof*step(length(r),3.0);}}
  vn=nn;vf=ff;vp=pw;gl_Position=VP*vec4(pw,1.0);}`;
 const FS=`#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -477,9 +477,9 @@ const WF=['flexor-carpi-radialis','flexor-carpi-ulnaris','palmaris-longus'],WE=[
 // [group, view, joint pivot key, motions: [name, fn, from, to, agonists, antagonists, bilateral]]
 const MOTIONS=[
  ['肩關節','front','GH',[
-  ['屈曲','shFlex',0,170,['deltoid','pectoralis-major','coracobrachialis','biceps-brachii','serratus-anterior','trapezius'],['latissimus-dorsi','teres-major','triceps-brachii'],0,'side'],
+  ['屈曲','shFlex',0,160,['deltoid','pectoralis-major','coracobrachialis','biceps-brachii','serratus-anterior','trapezius'],['latissimus-dorsi','teres-major','triceps-brachii'],0,'side'],
   ['伸展','shFlex',0,-50,['latissimus-dorsi','teres-major','triceps-brachii','deltoid'],['pectoralis-major','coracobrachialis','biceps-brachii'],0,'side'],
-  ['外展','shAbd',0,170,['deltoid','supraspinatus','serratus-anterior','trapezius'],['latissimus-dorsi','teres-major','pectoralis-major']],
+  ['外展','shAbd',0,160,['deltoid','supraspinatus','serratus-anterior','trapezius'],['latissimus-dorsi','teres-major','pectoralis-major']],
   ['內收','shAbd',90,0,['latissimus-dorsi','teres-major','pectoralis-major','coracobrachialis'],['deltoid','supraspinatus']],
   ['內旋','shRot',0,70,['subscapularis','pectoralis-major','latissimus-dorsi','teres-major'],['infraspinatus','teres-minor']],
   ['外旋','shRot',0,-80,['infraspinatus','teres-minor'],['subscapularis','pectoralis-major','latissimus-dorsi','teres-major']]]],
@@ -491,8 +491,8 @@ const MOTIONS=[
   ['上旋','scRot',0,50,['trapezius','serratus-anterior'],RHO.concat(['levator-scapulae','pectoralis-minor'])],
   ['下旋','scRot',30,-10,RHO.concat(['levator-scapulae','pectoralis-minor']),['trapezius','serratus-anterior']]]],
  ['肘與前臂','side','EL',[
-  ['肘屈曲','elbow',0,140,['biceps-brachii','brachialis','brachioradialis','pronator-teres'],['triceps-brachii','anconeus']],
-  ['肘伸展','elbow',140,0,['triceps-brachii','anconeus'],['biceps-brachii','brachialis','brachioradialis']],
+  ['肘屈曲','elbow',0,130,['biceps-brachii','brachialis','brachioradialis','pronator-teres'],['triceps-brachii','anconeus']],
+  ['肘伸展','elbow',130,0,['triceps-brachii','anconeus'],['biceps-brachii','brachialis','brachioradialis']],
   ['旋前','pron',0,80,['pronator-teres','pronator-quadratus','brachioradialis'],['supinator','biceps-brachii']],
   ['旋後','pron',80,0,['supinator','biceps-brachii'],['pronator-teres','pronator-quadratus']]]],
  ['腕與手','front','WR',[
@@ -512,15 +512,15 @@ const MOTIONS=[
   ['側屈','nkLat',0,40,['sternocleidomastoid','scalenus-anterior','scalenus-medius','scalenus-posterior','splenius-capitis','trapezius','levator-scapulae'],['sternocleidomastoid@opp','scalenus-medius@opp','trapezius@opp'],0,'front'],
   ['旋轉','nkRot',0,70,['sternocleidomastoid@opp','splenius-capitis','splenius-cervicis','suboccipital','trapezius@opp'],['sternocleidomastoid','splenius-capitis@opp'],0,'front']]],
  ['髖關節','front','HIP',[
-  ['屈曲','hipFlex',0,100,['iliacus','psoas-major','rectus-femoris','sartorius','tensor-fasciae-latae','pectineus'],['gluteus-maximus'].concat(HAM),0,'side'],
+  ['屈曲','hipFlex',0,95,['iliacus','psoas-major','rectus-femoris','sartorius','tensor-fasciae-latae','pectineus'],['gluteus-maximus'].concat(HAM),0,'side'],
   ['伸展','hipFlex',0,-25,['gluteus-maximus','adductor-magnus'].concat(HAM),['iliacus','psoas-major','rectus-femoris'],0,'side'],
   ['外展','hipAbd',0,40,['gluteus-medius','gluteus-minimus','tensor-fasciae-latae','sartorius'],ADD],
   ['內收','hipAbd',35,-5,ADD,['gluteus-medius','gluteus-minimus','tensor-fasciae-latae']],
   ['內旋','hipRot',0,35,['gluteus-medius','gluteus-minimus','tensor-fasciae-latae'],ER6.concat(['gluteus-maximus'])],
   ['外旋','hipRot',0,-45,ER6.concat(['gluteus-maximus','sartorius']),['gluteus-minimus','tensor-fasciae-latae']]]],
  ['膝關節','side','KN',[
-  ['屈曲','knee',0,130,HAM.concat(['gastrocnemius','gracilis','sartorius','popliteus']),QUAD],
-  ['伸展','knee',130,0,QUAD.concat(['articularis-genus']),HAM],
+  ['屈曲','knee',0,115,HAM.concat(['gastrocnemius','gracilis','sartorius','popliteus']),QUAD],
+  ['伸展','knee',115,0,QUAD.concat(['articularis-genus']),HAM],
   ['內旋（屈膝時）','kneeRot',0,20,['popliteus','semitendinosus','semimembranosus','gracilis','sartorius'],['biceps-femoris']],
   ['外旋（屈膝時）','kneeRot',0,-25,['biceps-femoris'],['popliteus','semitendinosus','semimembranosus']]]],
  ['踝與足','side','AN',[
@@ -738,7 +738,7 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.s
 #upd button.sec{background:#e9e2d8;color:#2a2420}
 </style>
 <script>
-window.__NOTES=["關節動作改用雙四元數＋線性混合蒙皮，大角度時肌肉不再破圖或甩出", "肌肉權重沿表面平滑分布，整條肌肉連續變形", "肌纖維收縮採體積守恆：縮短時肌腹變粗、拉長時變細", "關節軸依文獻重新定位：肘（肱骨小頭–滑車中心）、膝（股骨後髁圓柱軸）、踝（距骨滑車＋內外踝軸）、距下關節（42°／16°）", "髕骨獨立，屈膝時沿股骨滑車滑動"];
+window.__NOTES=["肌肉改為「附著點驅動」：貼在骨面上的起點、止點牢牢固定在該骨頭，中間的肌腹依調和插值平滑分布，關節動時整條肌肉沿纖維方向伸縮", "修正前臂肌肉誤黏在骨盆、四肢肌肉黏到對側或遠處骨頭的問題", "肌腹增粗改為沿肌肉作用線徑向縮放，肌腱不變形", "屈膝、屈肘、屈髖、肩上舉的示範角度略收在常見活動範圍內，減少極端角度下的穿插"];
 function updBox(title,ver,notes,btns){const d=document.createElement('div');d.id='upd';
  d.innerHTML='<div class="box"><h3>'+title+'</h3><div class="ver">'+ver+'</div><ul>'+notes.map(n=>'<li>'+n+'</li>').join('')+'</ul><div class="row"></div></div>';
  btns.forEach(([t,f,sec])=>{const b=document.createElement('button');b.textContent=t;if(sec)b.className='sec';b.onclick=()=>{d.remove();f&&f();};d.querySelector('.row').appendChild(b);});
