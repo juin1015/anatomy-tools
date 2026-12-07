@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anatomy tools</title>
-<script>window.__V='5';window.__pre={atlas:fetch('atlas.json?v=5').then(function(r){return r.json()}),a:fetch('model-a.bin?v=5')};</script>
+<script>window.__V='6';window.__pre={atlas:fetch('atlas.json?v=6').then(function(r){return r.json()}),a:fetch('model-a.bin?v=6')};</script>
 <meta name="application-name" content="Anatomy tools">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -219,15 +219,26 @@ const m4={
 const clampF=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 // ---------- shaders ----------
-const VS=`attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute vec3 f;attribute float t;attribute vec3 sk;
-uniform mat4 VP;uniform vec3 qmin;uniform vec3 qsize;uniform float rig;uniform float act;uniform vec4 B[87];
+const VS=`attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute vec3 f;attribute float t;attribute vec4 si;attribute vec3 sw;
+uniform mat4 VP;uniform vec3 qmin;uniform vec3 qsize;uniform float rig;uniform float act;uniform vec4 Q[62];
+uniform float mus;uniform vec3 mO;uniform vec3 mI;uniform vec3 mO2;uniform vec3 mI2;uniform float lam;
 varying vec3 vn;varying vec3 vc;varying vec3 vw;varying vec3 vf;varying float vt;varying vec3 vp;
-vec3 xp(int s,vec3 q){return vec3(dot(B[s*3].xyz,q)+B[s*3].w,dot(B[s*3+1].xyz,q)+B[s*3+1].w,dot(B[s*3+2].xyz,q)+B[s*3+2].w);}
-vec3 xv(int s,vec3 q){return vec3(dot(B[s*3].xyz,q),dot(B[s*3+1].xyz,q),dot(B[s*3+2].xyz,q));}
+vec3 qrot(vec4 q,vec3 v){return v+2.0*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
+vec3 tq(vec4 r,vec4 d){return 2.0*(r.w*d.xyz-d.w*r.xyz+cross(r.xyz,d.xyz));}
 void main(){vec3 w=qmin+p*qsize;vc=c;vw=w;vt=t;vec3 nn=n;vec3 ff=f;vec3 pw=w;
- if(rig>0.5){int a=int(sk.x+0.5);int b=int(sk.y+0.5);float k=sk.z/255.0;
-  pw=xp(a,w)*k+xp(b,w)*(1.0-k);nn=xv(a,n)*k+xv(b,n)*(1.0-k);ff=xv(a,f)*k+xv(b,f)*(1.0-k);
-  pw+=normalize(nn+vec3(1e-5))*act*(act>0.0?0.32:0.12)*(1.0-t);}
+ if(rig>0.5){int a=int(si.x+0.5);int b=int(si.y+0.5);int e=int(si.z+0.5);
+  vec4 ra=Q[a*2],rb=Q[b*2],re=Q[e*2];float sb=dot(ra,rb)<0.0?-1.0:1.0;float se=dot(ra,re)<0.0?-1.0:1.0;
+  vec4 qr=ra*sw.x+rb*(sw.y*sb)+re*(sw.z*se);vec4 qd=Q[a*2+1]*sw.x+Q[b*2+1]*(sw.y*sb)+Q[e*2+1]*(sw.z*se);
+  float l=length(qr);qr/=l;qd/=l;
+  pw=qrot(qr,w)+2.0*(qr.w*qd.xyz-qd.w*qr.xyz+cross(qr.xyz,qd.xyz));nn=qrot(qr,n);ff=qrot(qr,f);
+  float k=si.w/255.0;
+  if(k>0.0){vec3 lb=(qrot(ra,w)+tq(ra,Q[a*2+1]))*sw.x+(qrot(rb,w)+tq(rb,Q[b*2+1]))*sw.y+(qrot(re,w)+tq(re,Q[e*2+1]))*sw.z;
+   vec3 ln=qrot(ra,n)*sw.x+qrot(rb,n)*sw.y+qrot(re,n)*sw.z;pw=mix(pw,lb,k);nn=mix(nn,ln,k);}
+  if(mus>0.5){vec3 d=mI-mO;float tt=clamp(dot(w-mO,d)/max(dot(d,d),1e-4),0.0,1.0);
+   vec3 a2=mix(mO2,mI2,tt);vec3 d2=normalize(mI2-mO2+vec3(1e-5));vec3 r=pw-a2;r-=d2*dot(r,d2);
+   float prof=smoothstep(0.0,0.3,tt)*smoothstep(1.0,0.7,tt)*(1.0-t);
+   float sc=clamp(inversesqrt(max(lam,0.2)),0.82,1.4)-1.0+max(act,0.0)*0.07;
+   pw+=normalize(nn+vec3(1e-5))*min(length(r),1.8)*sc*prof;}}
  vn=nn;vf=ff;vp=pw;gl_Position=VP*vec4(pw,1.0);}`;
 const FS=`#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -271,7 +282,7 @@ void main(){vec3 N=normalize(vn);if(!gl_FrontFacing)N=-N;vec3 V=normalize(eye-vp
 const PFS=`precision mediump float;uniform vec3 id;void main(){gl_FragColor=vec4(id,1.0);}`;
 function prog(vs,fs){const mk=(t,s)=>{const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(h));return h;};
   const p=gl.createProgram();gl.attachShader(p,mk(gl.VERTEX_SHADER,vs));gl.attachShader(p,mk(gl.FRAGMENT_SHADER,fs));
-  ['p','n','c','f','t','sk'].forEach((a,i)=>gl.bindAttribLocation(p,i,a));gl.linkProgram(p);
+  ['p','n','c','f','t','si','sw'].forEach((a,i)=>gl.bindAttribLocation(p,i,a));gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
   const u={};const nU=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<nU;i++){const nm=gl.getActiveUniform(p,i).name;u[nm]=gl.getUniformLocation(p,nm);}return {p,u};}
 const P=prog(VS,FS),PK=prog(VS,PFS);
@@ -316,13 +327,14 @@ function bindMesh(m,withCol){
   gl.vertexAttribPointer(1,3,gl.BYTE,true,4,m.no);
   gl.vertexAttribPointer(3,3,gl.BYTE,true,4,m.fo);
   gl.vertexAttribPointer(4,1,gl.UNSIGNED_BYTE,true,4,m.fo+3);
-  if(MO.on&&SKB){gl.bindBuffer(gl.ARRAY_BUFFER,SKB);gl.enableVertexAttribArray(5);gl.vertexAttribPointer(5,3,gl.UNSIGNED_BYTE,false,4,m.so);gl.bindBuffer(gl.ARRAY_BUFFER,VB);}
-  else{gl.disableVertexAttribArray(5);gl.vertexAttrib3f(5,0,0,255);}
+  if(MO.on&&SKB){gl.bindBuffer(gl.ARRAY_BUFFER,SKB);gl.enableVertexAttribArray(5);gl.enableVertexAttribArray(6);
+    gl.vertexAttribPointer(5,4,gl.UNSIGNED_BYTE,false,8,m.so);gl.vertexAttribPointer(6,3,gl.UNSIGNED_BYTE,true,8,m.so+4);gl.bindBuffer(gl.ARRAY_BUFFER,VB);}
+  else{gl.disableVertexAttribArray(5);gl.disableVertexAttribArray(6);gl.vertexAttrib4f(5,0,0,0,0);gl.vertexAttrib3f(6,1,0,0);}
   if(withCol){if(m.co!=null){gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,3,gl.UNSIGNED_BYTE,true,3,m.co);}
     else{gl.disableVertexAttribArray(2);const c=m.e.col;gl.vertexAttrib3f(2,c[0],c[1],c[2]);}}
 }
 function setCommon(pr){gl.uniformMatrix4fv(pr.u.VP,false,VPm);gl.uniform3fv(pr.u.qmin,ATL.qmin);gl.uniform3fv(pr.u.qsize,ATL.qsize);
-  gl.uniform1f(pr.u.rig,MO.on&&SKB?1:0);if(MO.on&&SKB)gl.uniform4fv(pr.u['B[0]'],MO.B);gl.uniform1f(pr.u.act,0);}
+  gl.uniform1f(pr.u.rig,MO.on&&SKB?1:0);if(MO.on&&SKB)gl.uniform4fv(pr.u['Q[0]'],MO.Q);gl.uniform1f(pr.u.act,0);gl.uniform1f(pr.u.mus,0);}
 function draw(){
   camMats();gl.viewport(0,0,W,H);gl.clearColor(TH.bg[0],TH.bg[1],TH.bg[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   if(!ATL)return;
@@ -334,7 +346,7 @@ function draw(){
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,IB);
   const opq=[],trn=[];
   for(const m of MESH){if(!visible(m))continue;const a=alphaOf(m);(a>0.99?opq:trn).push([m,a]);}
-  const one=([m,a])=>{bindMesh(m,true);gl.uniform1f(u.tk,m.e===S.sel?0.6:0);gl.uniform1f(u.al,a);gl.uniform1f(u.mat,(m.e.kind==='bone'||m.e.kind==='cart')?1:0);gl.uniform1f(u.act,MO.on&&m.ma?m.ma*(0.25+0.75*MO.u):0);gl.uniform1f(u.detail,clampF((150-cam.dist)/100,0,1));gl.drawElements(gl.TRIANGLES,m.i,gl.UNSIGNED_SHORT,m.io);};
+  const one=([m,a])=>{bindMesh(m,true);gl.uniform1f(u.tk,m.e===S.sel?0.6:0);gl.uniform1f(u.al,a);gl.uniform1f(u.mat,(m.e.kind==='bone'||m.e.kind==='cart')?1:0);gl.uniform1f(u.act,MO.on&&m.ma?m.ma*(0.25+0.75*MO.u):0);musU(u,m);gl.uniform1f(u.detail,clampF((150-cam.dist)/100,0,1));gl.drawElements(gl.TRIANGLES,m.i,gl.UNSIGNED_SHORT,m.io);};
   gl.disable(gl.BLEND);gl.depthMask(true);opq.forEach(one);
   if(trn.length){trn.forEach(x=>{const c=x[0].c;x[2]=(c[0]-eye[0])**2+(c[1]-eye[1])**2+(c[2]-eye[2])**2;});trn.sort((a,b)=>b[2]-a[2]);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);trn.forEach(one);gl.depthMask(true);gl.disable(gl.BLEND);}
@@ -394,7 +406,7 @@ window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
   else if(e.key==='-')goal.dist=clampF(goal.dist/0.85,8,520);else if(e.key==='Escape')select(null);});
 
 // ---------- motion: joint movements with skinned muscles ----------
-const MO={on:false,ready:false,loading:false,play:true,u:0,t0:0,ph:0,side:'R',g:0,m:0,only:false,B:new Float32Array(87*4)};
+const MO={on:false,ready:false,loading:false,play:true,u:0,t0:0,ph:0,side:'R',g:0,m:0,only:false,Q:new Float32Array(62*4),M:[]};
 let SKB=null;
 const rad=d=>d*Math.PI/180;
 function rotM(a,t){const [x,y,z]=nrm(a),c=Math.cos(t),s=Math.sin(t),k=1-c;
@@ -411,7 +423,21 @@ function poseB(list){
       for(let i=0;i<3;i++){for(let j=0;j<3;j++)o[i*4+j]=P[i*4]*M[j]+P[i*4+1]*M[4+j]+P[i*4+2]*M[8+j];
         o[i*4+3]=P[i*4]*M[3]+P[i*4+1]*M[7]+P[i*4+2]*M[11]+P[i*4+3];}M=o;}
     Ml.push(M);}
-  for(let s=0;s<n;s++)for(let k=0;k<12;k++)MO.B[s*12+k]=Ml[s][k];}
+  MO.M=Ml;
+  for(let s=0;s<n;s++){const M=Ml[s];const q=m2q(M);const t=[M[3],M[7],M[11]];
+    const d=[0.5*( t[0]*q[3]+t[1]*q[2]-t[2]*q[1]),0.5*(-t[0]*q[2]+t[1]*q[3]+t[2]*q[0]),0.5*( t[0]*q[1]-t[1]*q[0]+t[2]*q[3]),-0.5*(t[0]*q[0]+t[1]*q[1]+t[2]*q[2])];
+    MO.Q.set(q,s*8);MO.Q.set(d,s*8+4);}}
+function m2q(M){const a=M[0],b=M[1],c=M[2],d=M[4],e=M[5],f=M[6],g=M[8],h=M[9],i=M[10],tr=a+e+i;let x,y,z,w;
+  if(tr>0){const s=Math.sqrt(tr+1)*2;w=0.25*s;x=(h-f)/s;y=(c-g)/s;z=(d-b)/s;}
+  else if(a>e&&a>i){const s=Math.sqrt(1+a-e-i)*2;w=(h-f)/s;x=0.25*s;y=(b+d)/s;z=(c+g)/s;}
+  else if(e>i){const s=Math.sqrt(1+e-a-i)*2;w=(c-g)/s;x=(b+d)/s;y=0.25*s;z=(f+h)/s;}
+  else{const s=Math.sqrt(1+i-a-e)*2;w=(d-b)/s;x=(c+g)/s;y=(f+h)/s;z=0.25*s;}
+  return [x,y,z,w];}
+const xf=(M,p)=>[M[0]*p[0]+M[1]*p[1]+M[2]*p[2]+M[3],M[4]*p[0]+M[5]*p[1]+M[6]*p[2]+M[7],M[8]*p[0]+M[9]*p[1]+M[10]*p[2]+M[11]];
+function musU(u,m){const k=MO.on&&m.mm&&MO.M.length;gl.uniform1f(u.mus,k?1:0);if(!k)return;
+  const [O,I,so,si]=m.mm,O2=xf(MO.M[so],O),I2=xf(MO.M[si],I);
+  gl.uniform3fv(u.mO,O);gl.uniform3fv(u.mI,I);gl.uniform3fv(u.mO2,O2);gl.uniform3fv(u.mI2,I2);
+  gl.uniform1f(u.lam,Math.hypot(I2[0]-O2[0],I2[1]-O2[1],I2[2]-O2[2])/(Math.hypot(I[0]-O[0],I[1]-O[1],I[2]-O[2])||1));}
 const SI=(nm,sd)=>ATL.rig.seg.indexOf(sd?nm+'_'+sd:nm);
 const SG=sd=>sd==='L'?1:-1;
 const JJ=sd=>ATL.rig.J[sd];
@@ -439,8 +465,8 @@ const F={
  hipFlex:(sd,a)=>[[SI('FEM',sd),X,-a]],
  hipAbd:(sd,a)=>[[SI('FEM',sd),Z,SG(sd)*a]],
  hipRot:(sd,a)=>[[SI('FEM',sd),dn(JJ(sd).HIP,JJ(sd).KN),SG(sd)*a]],
- knee:(sd,a)=>[[SI('LEG',sd),X,a]],
- kneeRot:(sd,a)=>[[SI('LEG',sd),X,70],[SI('LEG',sd),dn(JJ(sd).KN,JJ(sd).AN),SG(sd)*a]],
+ knee:(sd,a)=>[[SI('LEG',sd),px(JJ(sd).KNax),a],[SI('PAT',sd),px(JJ(sd).KNax),a*0.7]],
+ kneeRot:(sd,a)=>[[SI('PAT',sd),px(JJ(sd).KNax),49],[SI('LEG',sd),px(JJ(sd).KNax),70],[SI('LEG',sd),dn(JJ(sd).KN,JJ(sd).AN),SG(sd)*a]],
  ankle:(sd,a)=>[[SI('TALUS',sd),px(JJ(sd).ANax),-a]],
  inv:(sd,a)=>[[SI('SUBF',sd),JJ(sd).STax,-SG(sd)*a]],
 };
@@ -532,8 +558,9 @@ function moRender(){
 function moStart(fly=true){roles();MO.ph=0;MO.t0=performance.now();MO.play=true;moRender();moInfo();if(fly)moFocus();kick();}
 async function moLoad(){if(MO.ready||MO.loading)return;MO.loading=true;toast('載入動作資料…');
   const z=await readBody(fetch(ATL.skin.file+'?v='+window.__V),ATL.skin.gz);const raw=(z[0]===0x1f&&z[1]===0x8b)?await gunzip(z):z;
-  let tot=0;ATL.skin.parts.forEach(([pk,v])=>tot+=v);const SK=new Uint8Array(tot*4);let o=0,q=0;
-  for(const [pk,v] of ATL.skin.parts){MESH[pk].so=q*4;for(let k=0;k<v;k++){SK[(q+k)*4]=raw[o+k];SK[(q+k)*4+1]=raw[o+v+k];SK[(q+k)*4+2]=raw[o+2*v+k];}o+=3*v;q+=v;}
+  let tot=0;ATL.skin.parts.forEach(([pk,v])=>tot+=v);const SK=new Uint8Array(tot*8);let o=0,q=0;
+  for(const [pk,v,mm] of ATL.skin.parts){MESH[pk].so=q*8;MESH[pk].mm=mm||null;
+    for(let k=0;k<v;k++){const b=(q+k)*8;SK[b]=raw[o+k];SK[b+1]=raw[o+v+k];SK[b+2]=raw[o+2*v+k];SK[b+3]=raw[o+3*v+k];SK[b+4]=raw[o+4*v+k];SK[b+5]=raw[o+5*v+k];SK[b+6]=raw[o+6*v+k];}o+=7*v;q+=v;}
   SKB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,SKB);gl.bufferData(gl.ARRAY_BUFFER,SK,gl.STATIC_DRAW);
   MO.ready=true;MO.loading=false;toast('');}
 async function moOpen(){$('#mo').hidden=false;$('#moBtn').setAttribute('aria-pressed','true');
@@ -710,7 +737,7 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.s
 #upd button.sec{background:#e9e2d8;color:#2a2420}
 </style>
 <script>
-window.__NOTES=["新增「關節動作」：右側工具列的人形按鈕，可播放肩、肩胛骨、肘與前臂、腕與手、軀幹、頸椎、髖、膝、踝共 40 個動作", "收縮中的主動肌會變紅、鼓起；被拉長的拮抗肌變淡", "可切換左右側、暫停後用滑桿調角度，或只顯示參與的肌群", "點主動肌／拮抗肌名稱可直接查看起止點", "肩關節屈曲與外展會帶動肩胛骨一起上旋（肩肱節律）"];
+window.__NOTES=["關節動作改用雙四元數＋線性混合蒙皮，大角度時肌肉不再破圖或甩出", "肌肉權重沿表面平滑分布，整條肌肉連續變形", "肌纖維收縮採體積守恆：縮短時肌腹變粗、拉長時變細", "關節軸依文獻重新定位：肘（肱骨小頭–滑車中心）、膝（股骨後髁圓柱軸）、踝（距骨滑車＋內外踝軸）、距下關節（42°／16°）", "髕骨獨立，屈膝時沿股骨滑車滑動"];
 function updBox(title,ver,notes,btns){const d=document.createElement('div');d.id='upd';
  d.innerHTML='<div class="box"><h3>'+title+'</h3><div class="ver">'+ver+'</div><ul>'+notes.map(n=>'<li>'+n+'</li>').join('')+'</ul><div class="row"></div></div>';
  btns.forEach(([t,f,sec])=>{const b=document.createElement('button');b.textContent=t;if(sec)b.className='sec';b.onclick=()=>{d.remove();f&&f();};d.querySelector('.row').appendChild(b);});
