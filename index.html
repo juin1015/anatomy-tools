@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anatomy tools</title>
-<script>window.__V='8';window.__pre={atlas:fetch('atlas.json?v=8').then(function(r){return r.json()}),a:fetch('model-a.bin?v=8')};</script>
+<script>window.__V='9';window.__pre={atlas:fetch('atlas.json?v=9').then(function(r){return r.json()}),a:fetch('model-a.bin?v=9')};</script>
 <meta name="application-name" content="Anatomy tools">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -219,23 +219,23 @@ const m4={
 const clampF=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 // ---------- shaders ----------
-const VS=`attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute vec3 f;attribute float t;
+const VS=`attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute vec3 f;attribute float t;attribute float fs;
 uniform mat4 VP;uniform vec3 qmin;uniform vec3 qsize;uniform float rig;uniform float act;uniform vec4 Q[62];
-uniform vec3 uS;uniform float uMid;uniform vec3 uK;uniform float mus;uniform vec3 mO;uniform vec3 mI;uniform vec3 mO2;uniform vec3 mI2;uniform float lam;
+uniform vec3 uS;uniform float uMid;uniform vec3 uK;uniform float uKm;uniform float mus;uniform vec3 mO;uniform vec3 mI;uniform vec3 mO2;uniform vec3 mI2;uniform float lam;
 varying vec3 vn;varying vec3 vc;varying vec3 vw;varying vec3 vf;varying float vt;varying vec3 vp;
 vec3 qrot(vec4 q,vec3 v){return v+2.0*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 vec3 tq(vec4 r,vec4 d){return 2.0*(r.w*d.xyz-d.w*r.xyz+cross(r.xyz,d.xyz));}
 void main(){vec3 w=qmin+p*qsize;vc=c;vw=w;vt=t;vec3 nn=n;vec3 ff=f;vec3 pw=w;
  if(rig>0.5){int a=int(uS.x+0.5);int b=int(uS.y+0.5);int e=int(uS.z+0.5);
   vec3 d=mI-mO;float tt=clamp(dot(w-mO,d)/max(dot(d,d),1e-4),0.0,1.0);
-  float wa,wb,we;float k1=smoothstep(uK.x-uK.z,uK.x+uK.z,tt);
-  if(uMid>0.5){float k2=smoothstep(uK.y-uK.z,uK.y+uK.z,tt);wa=1.0-k1;wb=k1-k2;we=k2;}
-  else{wa=1.0-k1;wb=0.0;we=k1;}
+  float wa,wb,we;            // elastic fibres: strain shared along the whole origin->insertion length
+  if(uMid>0.5){float h2=uK.z*1.6;float k1=smoothstep(uK.x-h2,uK.x+h2,tt);float k2=smoothstep(uK.y-h2,uK.y+h2,tt);wa=1.0-k1;wb=k1-k2;we=k2;}   // two-joint muscles: follow the middle bone, stretch across each joint
+  else{float kk=smoothstep(uK.x-uK.z*1.6,uK.x+uK.z*1.6,tt);float el=mix(kk,fs,0.55);wa=1.0-el;wb=0.0;we=el;}   // elastic share along the belly + staying on the bones
   vec4 ra=Q[a*2],rb=Q[b*2],re=Q[e*2];
   pw=(qrot(ra,w)+tq(ra,Q[a*2+1]))*wa+(qrot(rb,w)+tq(rb,Q[b*2+1]))*wb+(qrot(re,w)+tq(re,Q[e*2+1]))*we;
   nn=qrot(ra,n)*wa+qrot(rb,n)*wb+qrot(re,n)*we;ff=qrot(ra,f)*wa+qrot(rb,f)*wb+qrot(re,f)*we;
   if(mus>0.5){vec3 a2=mix(mO2,mI2,tt);vec3 d2=normalize(mI2-mO2+vec3(1e-5));vec3 r=pw-a2;r-=d2*dot(r,d2);
-   float prof=smoothstep(0.0,0.3,tt)*smoothstep(1.0,0.7,tt)*(1.0-t);
+   float prof=smoothstep(0.0,0.3,fs)*smoothstep(1.0,0.7,fs)*(1.0-t);
    float sc=clamp(inversesqrt(max(lam,0.2)),0.9,1.25)-1.0+max(act,0.0)*0.05;
    pw+=r*sc*prof*step(length(r),3.0);}}
  vn=nn;vf=ff;vp=pw;gl_Position=VP*vec4(pw,1.0);}`;
@@ -281,7 +281,7 @@ void main(){vec3 N=normalize(vn);if(!gl_FrontFacing)N=-N;vec3 V=normalize(eye-vp
 const PFS=`precision mediump float;uniform vec3 id;void main(){gl_FragColor=vec4(id,1.0);}`;
 function prog(vs,fs){const mk=(t,s)=>{const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(h));return h;};
   const p=gl.createProgram();gl.attachShader(p,mk(gl.VERTEX_SHADER,vs));gl.attachShader(p,mk(gl.FRAGMENT_SHADER,fs));
-  ['p','n','c','f','t'].forEach((a,i)=>gl.bindAttribLocation(p,i,a));gl.linkProgram(p);
+  ['p','n','c','f','t','fs'].forEach((a,i)=>gl.bindAttribLocation(p,i,a));gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
   const u={};const nU=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<nU;i++){const nm=gl.getActiveUniform(p,i).name;u[nm]=gl.getUniformLocation(p,nm);}return {p,u};}
 const P=prog(VS,FS),PK=prog(VS,PFS);
@@ -326,6 +326,8 @@ function bindMesh(m,withCol){
   gl.vertexAttribPointer(1,3,gl.BYTE,true,4,m.no);
   gl.vertexAttribPointer(3,3,gl.BYTE,true,4,m.fo);
   gl.vertexAttribPointer(4,1,gl.UNSIGNED_BYTE,true,4,m.fo+3);
+  if(MO.on&&SKB&&m.so!=null){gl.bindBuffer(gl.ARRAY_BUFFER,SKB);gl.enableVertexAttribArray(5);gl.vertexAttribPointer(5,1,gl.UNSIGNED_BYTE,true,1,m.so);gl.bindBuffer(gl.ARRAY_BUFFER,VB);}
+  else{gl.disableVertexAttribArray(5);gl.vertexAttrib1f(5,0);}
 
   if(withCol){if(m.co!=null){gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,3,gl.UNSIGNED_BYTE,true,3,m.co);}
     else{gl.disableVertexAttribArray(2);const c=m.e.col;gl.vertexAttrib3f(2,c[0],c[1],c[2]);}}
@@ -412,10 +414,12 @@ function mm3(A,B){const C=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)C
 function poseB(list){
   const R=ATL.rig,n=R.seg.length,Rl=[],Ml=[];
   for(let s=0;s<n;s++)Rl.push([1,0,0,0,1,0,0,0,1]);
-  for(const [s,ax,deg] of list){if(s<0||!deg)continue;Rl[s]=mm3(Rl[s],rotM(ax,rad(deg)));}
+  const Tl={};
+  for(const [s,ax,deg] of list){if(s<0)continue;if(ax==='T'){Tl[s]=deg;continue;}if(!deg)continue;Rl[s]=mm3(Rl[s],rotM(ax,rad(deg)));}
   for(let s=0;s<n;s++){const p=R.pivot[s],r=Rl[s];
     const t=[p[0]-(r[0]*p[0]+r[1]*p[1]+r[2]*p[2]),p[1]-(r[3]*p[0]+r[4]*p[1]+r[5]*p[2]),p[2]-(r[6]*p[0]+r[7]*p[1]+r[8]*p[2])];
     let M=[r[0],r[1],r[2],t[0],r[3],r[4],r[5],t[1],r[6],r[7],r[8],t[2]];
+    if(Tl[s])M=mmA(Tl[s],M);
     const pa=R.parent[s];if(pa>=0){const P=Ml[pa];const o=new Array(12);
       for(let i=0;i<3;i++){for(let j=0;j<3;j++)o[i*4+j]=P[i*4]*M[j]+P[i*4+1]*M[4+j]+P[i*4+2]*M[8+j];
         o[i*4+3]=P[i*4]*M[3]+P[i*4+1]*M[7]+P[i*4+2]*M[11]+P[i*4+3];}M=o;}
@@ -430,9 +434,21 @@ function m2q(M){const a=M[0],b=M[1],c=M[2],d=M[4],e=M[5],f=M[6],g=M[8],h=M[9],i=
   else if(e>i){const s=Math.sqrt(1+e-a-i)*2;w=(c-g)/s;x=(b+d)/s;y=0.25*s;z=(f+h)/s;}
   else{const s=Math.sqrt(1+i-a-e)*2;w=(d-b)/s;x=(c+g)/s;y=(f+h)/s;z=0.25*s;}
   return [x,y,z,w];}
+function mmA(P,M){const o=new Array(12);for(let i=0;i<3;i++){for(let j=0;j<3;j++)o[i*4+j]=P[i*4]*M[j]+P[i*4+1]*M[4+j]+P[i*4+2]*M[8+j];o[i*4+3]=P[i*4]*M[3]+P[i*4+1]*M[7]+P[i*4+2]*M[11]+P[i*4+3];}return o;}
+function rotAt(ax,deg,c){const r=rotM(ax,rad(deg));return [r[0],r[1],r[2],c[0]-(r[0]*c[0]+r[1]*c[1]+r[2]*c[2]),r[3],r[4],r[5],c[1]-(r[3]*c[0]+r[4]*c[1]+r[5]*c[2]),r[6],r[7],r[8],c[2]-(r[6]*c[0]+r[7]*c[1]+r[8]*c[2])];}
+// scapulothoracic gliding (after Seth et al. 2016): the scapula slides on the thorax; the clavicle follows the acromion
+function scapGlide(sd,o){const J=JJ(sd),g=SG(sd),Tc=J.TC,Cs=J.CS,nrmv=nrm(sb(Cs,Tc));
+  let M=rotAt(nrmv,-g*(o.up||0),Cs);                                  // upward rotation, normal to the thoracic surface
+  M=mmA(rotAt([-1,0,0],o.tilt||0,Cs),M);                              // posterior tilt
+  M=mmA(rotAt(nrm(cr([0,1,0],nrmv)),g*(o.wing||0),Cs),M);              // internal rotation (medial border lifts)
+  M=mmA([1,0,0,0,0,1,0,o.elev||0,0,0,1,0],M);                          // elevation / depression
+  M=mmA(rotAt([0,1,0],-g*(o.prot||0),Tc),M);                          // protraction / retraction around the thorax
+  const AC2=xf(M,J.AC),u=sb(J.AC,J.SC),v=sb(AC2,J.SC),ax=cr(u,v),sn=Math.hypot(ax[0],ax[1],ax[2]);
+  const ang=Math.atan2(sn,dt(u,v))*180/Math.PI;
+  const out=[[SI('SCAP',sd),'T',M]];if(sn>1e-6)out.push([SI('CLAV',sd),ax,ang]);return out;}
 const xf=(M,p)=>[M[0]*p[0]+M[1]*p[1]+M[2]*p[2]+M[3],M[4]*p[0]+M[5]*p[1]+M[6]*p[2]+M[7],M[8]*p[0]+M[9]*p[1]+M[10]*p[2]+M[11]];
 function musU(u,m){if(!(MO.on&&MO.ready&&m.un&&MO.M.length)){gl.uniform1f(u.mus,0);return;}
-  const U=m.un,[a,b,e]=U;gl.uniform3f(u.uS,a,b,e);gl.uniform1f(u.uMid,(b!==a&&b!==e)?1:0);const K=U[5]||[0.5,0.5,0.3];gl.uniform3f(u.uK,K[0],K[1],K[2]);
+  const U=m.un,[a,b,e]=U;gl.uniform3f(u.uS,a,b,e);gl.uniform1f(u.uMid,(b!==a&&b!==e)?1:0);const K=U[5]||[0.5,0.5,0.3,0.5];gl.uniform3f(u.uK,K[0],K[1],K[2]);gl.uniform1f(u.uKm,K[3]||0.5);
   if(U.length<5){gl.uniform1f(u.mus,0);gl.uniform3f(u.mO,0,0,0);gl.uniform3f(u.mI,0,1,0);return;}
   const O=U[3],I=U[4],O2=xf(MO.M[a],O),I2=xf(MO.M[e],I);
   gl.uniform1f(u.mus,1);gl.uniform3fv(u.mO,O);gl.uniform3fv(u.mI,I);gl.uniform3fv(u.mO2,O2);gl.uniform3fv(u.mI2,I2);
@@ -444,12 +460,12 @@ const dn=(a,b)=>nrm(sb(b,a));
 const px=v=>v[0]<0?[-v[0],-v[1],-v[2]]:v;           // axis pointing to subject's left (+x)
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
 const F={
- shFlex:(sd,a)=>{const h=a>0?a*2/3:a,s=a>0?a/3:0;return [[SI('HUM',sd),X,-h],[SI('SCAP',sd),JJ(sd).SN,SG(sd)*s],[SI('CLAV',sd),Z,SG(sd)*s*0.3]];},
- shAbd:(sd,a)=>{const h=a>0?a*2/3:a,s=a>0?a/3:0;return [[SI('HUM',sd),Z,SG(sd)*h],[SI('SCAP',sd),JJ(sd).SN,SG(sd)*s],[SI('CLAV',sd),Z,SG(sd)*s*0.3]];},
+ shFlex:(sd,a)=>{const h=a>0?a*2/3:a,s=a>0?a/3:0;return [[SI('HUM',sd),X,-h]].concat(scapGlide(sd,{up:s,tilt:s*0.45,prot:a>0?a*0.03:0,elev:s*0.03}));},
+ shAbd:(sd,a)=>{const h=a>0?a*2/3:a,s=a>0?a/3:0;return [[SI('HUM',sd),Z,SG(sd)*h]].concat(scapGlide(sd,{up:s,tilt:s*0.45,prot:-s*0.25,elev:s*0.03}));},
  shRot:(sd,a)=>[[SI('ULNA',sd),px(JJ(sd).ELax),-90],[SI('HUM',sd),dn(JJ(sd).GH,JJ(sd).EL),SG(sd)*a]],
- scElev:(sd,a)=>[[SI('CLAV',sd),Z,SG(sd)*a]],
- scProt:(sd,a)=>[[SI('CLAV',sd),Y,-SG(sd)*a]],
- scRot:(sd,a)=>[[SI('SCAP',sd),JJ(sd).SN,SG(sd)*a],[SI('CLAV',sd),Z,SG(sd)*Math.max(a,0)*0.25]],
+ scElev:(sd,a)=>scapGlide(sd,{elev:a,up:a*0.8}),
+ scProt:(sd,a)=>scapGlide(sd,{prot:a,wing:a*0.35}),
+ scRot:(sd,a)=>scapGlide(sd,{up:a,tilt:Math.max(a,0)*0.3}),
  elbow:(sd,a)=>[[SI('ULNA',sd),px(JJ(sd).ELax),-a]],
  pron:(sd,a)=>[[SI('ULNA',sd),px(JJ(sd).ELax),-90],[SI('RAD',sd),dn(JJ(sd).RH,JJ(sd).UH),SG(sd)*a]],
  wrFlex:(sd,a)=>[[SI('HAND',sd),X,-a]],
@@ -483,9 +499,9 @@ const MOTIONS=[
   ['內旋','shRot',0,70,['subscapularis','pectoralis-major','latissimus-dorsi','teres-major'],['infraspinatus','teres-minor']],
   ['外旋','shRot',0,-80,['infraspinatus','teres-minor'],['subscapularis','pectoralis-major','latissimus-dorsi','teres-major']]]],
  ['肩胛骨','back','SC',[
-  ['上提','scElev',0,22,['trapezius','levator-scapulae','rhomboid-major','rhomboid-minor'],['pectoralis-minor','subclavius','serratus-anterior']],
-  ['下壓','scElev',0,-8,['trapezius','pectoralis-minor','subclavius','latissimus-dorsi'],['levator-scapulae','rhomboid-major','rhomboid-minor']],
-  ['前突','scProt',0,20,['serratus-anterior','pectoralis-minor','pectoralis-major'],RHO.concat(['trapezius'])],
+  ['上提','scElev',0,8,['trapezius','levator-scapulae','rhomboid-major','rhomboid-minor'],['pectoralis-minor','subclavius','serratus-anterior']],
+  ['下壓','scElev',0,-3,['trapezius','pectoralis-minor','subclavius','latissimus-dorsi'],['levator-scapulae','rhomboid-major','rhomboid-minor']],
+  ['前突','scProt',0,28,['serratus-anterior','pectoralis-minor','pectoralis-major'],RHO.concat(['trapezius'])],
   ['後縮','scProt',0,-18,RHO.concat(['trapezius']),['serratus-anterior','pectoralis-minor']],
   ['上旋','scRot',0,50,['trapezius','serratus-anterior'],RHO.concat(['levator-scapulae','pectoralis-minor'])],
   ['下旋','scRot',30,-10,RHO.concat(['levator-scapulae','pectoralis-minor']),['trapezius','serratus-anterior']]]],
@@ -555,8 +571,12 @@ function moRender(){
   $('#moSideL').textContent=isLimb()?'側別':'方向';
   $('#moPlay').textContent=MO.play?'暫停':'播放';$('#moOnly').setAttribute('aria-pressed',MO.only);}
 function moStart(fly=true){roles();MO.ph=0;MO.t0=performance.now();MO.play=true;moRender();moInfo();if(fly)moFocus();kick();}
-async function moLoad(){if(MO.ready)return;ATL.units.forEach((u,pk)=>{MESH[pk].un=u;});MO.ready=true;}
-async function moOpen(){if(!ATL||!ATL.units||!MESH.length||!MESH.some(m=>m.ready)){toast('模型還在載入，請稍候再開啟動作');setTimeout(()=>toast(''),2500);return;}
+async function moLoad(){if(MO.ready||MO.loading)return;MO.loading=true;ATL.units.forEach((u,pk)=>{MESH[pk].un=u;});
+  try{const z=await readBody(fetch(ATL.fib.file+'?v='+window.__V),ATL.fib.gz);const raw=(z[0]===0x1f&&z[1]===0x8b)?await gunzip(z):z;
+    let o=0;for(const [pk,v] of ATL.fib.parts){MESH[pk].so=o;o+=v;}
+    SKB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,SKB);gl.bufferData(gl.ARRAY_BUFFER,raw,gl.STATIC_DRAW);}
+  finally{MO.loading=false;}MO.ready=true;}
+async function moOpen(){if(!ATL||!ATL.units||!ATL.fib||!MESH.length||!MESH.some(m=>m.ready)){toast('模型還在載入，請稍候再開啟動作');setTimeout(()=>toast(''),2500);return;}
   $('#mo').hidden=false;$('#moBtn').setAttribute('aria-pressed','true');
   try{await moLoad();}catch(e){toast('動作資料載入失敗，請重新整理');MO.loading=false;return;}
   MO.on=true;moStart();}
@@ -731,7 +751,7 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.s
 #upd button.sec{background:#e9e2d8;color:#2a2420}
 </style>
 <script>
-window.__NOTES=["每條肌肉、每塊骨頭改為獨立單位：骨頭整塊隨關節轉動，肌肉只跟著自己的起點骨、止點骨（跨兩關節的加中間骨）移動，不再被扯成碎片", "肌肉在跨過關節的位置平順過渡，三角肌、胸大肌、斜方肌等大片肌肉保持完整", "修正縫匠肌、股薄肌、半腱肌止於脛骨（鵝足），肱二頭肌起於肩胛骨", "不再需要額外下載綁定資料，打開動作更快"];
+window.__NOTES=["肌纖維改為有彈性：單關節肌肉的伸縮由整條肌肉從起點到止點共同分擔，不再只在關節處變形", "肩胛骨改為在胸廓上滑動（參考 OpenSim 肩胛胸廓關節模型），上提、下壓、前突、後縮、上旋、下旋都沿胸廓表面移動，鎖骨跟著肩峰走", "手臂上舉時肩胛骨依文獻同時上旋、後傾（肩肱節律約 2:1）", "跨兩關節的肌肉（如股直肌、膕旁肌、肱二頭肌）沿中間骨頭走，在兩個關節處各自伸縮"];
 function updBox(title,ver,notes,btns){const d=document.createElement('div');d.id='upd';
  d.innerHTML='<div class="box"><h3>'+title+'</h3><div class="ver">'+ver+'</div><ul>'+notes.map(n=>'<li>'+n+'</li>').join('')+'</ul><div class="row"></div></div>';
  btns.forEach(([t,f,sec])=>{const b=document.createElement('button');b.textContent=t;if(sec)b.className='sec';b.onclick=()=>{d.remove();f&&f();};d.querySelector('.row').appendChild(b);});
