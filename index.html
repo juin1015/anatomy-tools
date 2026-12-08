@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anatomy tools</title>
-<script>window.__V='11';window.__pre={atlas:fetch('atlas.json?v=11').then(function(r){return r.json()}),a:fetch('model-a.bin?v=11')};</script>
+<script>window.__V='12';window.__pre={atlas:fetch('atlas.json?v=12').then(function(r){return r.json()}),a:fetch('model-a.bin?v=12')};</script>
 <meta name="application-name" content="Anatomy tools">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -319,6 +319,7 @@ function visible(m){if(!m.ready)return false;const e=m.e;
   if(S.sel&&S.iso) return e===S.sel||(e.kind!=='muscle'&&e.kind!=='tendon'&&S.layers.b);
   if(e===S.sel) return true;return !!S.layers[e.layer];}
 function alphaOf(m){const e=m.e;if(e===S.sel)return 1;
+  if(spinOn()&&(e.kind==='muscle'||e.kind==='tendon'))return (m.ma&&m.un&&m.un[6])?0:0.1;
   if(MO.on&&MO.only&&(e.kind==='muscle'||e.kind==='tendon'))return m.ma?1:0.07;
   if(e.layer==='b') return (S.sel&&S.fade&&S.sel.layer==='b')?0.35:1;
   let a=S.alpha;if(S.sel&&S.fade)a=Math.min(a,0.2);return a;}
@@ -359,9 +360,10 @@ function draw(){
   gl.uniform3fv(u.sky,TH.sky);gl.uniform3fv(u.gnd,TH.gnd);gl.uniform3fv(u.tint,SEL_TINT);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,IB);
   const opq=[],trn=[];
-  for(const m of MESH){if(!visible(m))continue;const a=alphaOf(m);(a>0.99?opq:trn).push([m,a]);}
+  for(const m of MESH){if(!visible(m))continue;const a=alphaOf(m);if(a<0.001)continue;(a>0.99?opq:trn).push([m,a]);}
   const one=([m,a])=>{bindMesh(m,true);gl.uniform1f(u.tk,m.e===S.sel?0.6:0);gl.uniform1f(u.al,a);gl.uniform1f(u.mat,(m.e.kind==='bone'||m.e.kind==='cart')?1:0);gl.uniform1f(u.act,MO.on&&m.ma?m.ma*(0.25+0.75*MO.u):0);musU(u,m);if(MO.on&&m.e.kind==='muscle'&&m.e.layer==='s'){gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-80);}else gl.disable(gl.POLYGON_OFFSET_FILL);gl.uniform1f(u.detail,clampF((150-cam.dist)/100,0,1));gl.drawElements(gl.TRIANGLES,m.i,gl.UNSIGNED_SHORT,m.io);};
   gl.disable(gl.BLEND);gl.depthMask(true);opq.forEach(one);
+  if(spinOn()){drawSpin();gl.useProgram(P.p);gl.bindBuffer(gl.ARRAY_BUFFER,VB);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,IB);}
   if(trn.length){trn.forEach(x=>{const c=x[0].c;x[2]=(c[0]-eye[0])**2+(c[1]-eye[1])**2+(c[2]-eye[2])**2;});trn.sort((a,b)=>b[2]-a[2]);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);trn.forEach(one);gl.depthMask(true);gl.disable(gl.BLEND);}
   gl.enableVertexAttribArray(2);
@@ -465,6 +467,67 @@ function scapGlide(sd,o){const J=JJ(sd),g=SG(sd),Tc=J.TC,Cs=J.CS,nrmv=nrm(sb(Cs,
   if(o.hang){const G=J.GH,Rt=[M[0],M[4],M[8],M[1],M[5],M[9],M[2],M[6],M[10]];
     out.push([SI('HUM',sd),'T',[Rt[0],Rt[1],Rt[2],G[0]-(Rt[0]*G[0]+Rt[1]*G[1]+Rt[2]*G[2]),Rt[3],Rt[4],Rt[5],G[1]-(Rt[3]*G[0]+Rt[4]*G[1]+Rt[5]*G[2]),Rt[6],Rt[7],Rt[8],G[2]-(Rt[6]*G[0]+Rt[7]*G[1]+Rt[8]*G[2])]]);}
   return out;}
+// ---- contraction view: participating muscles are regrown every frame as volume-preserving spindles
+const spinOn=()=>MO.on&&MO.ready&&MO.M.length>0;
+const SVS=`attribute vec3 p;attribute vec3 n;attribute vec3 q;uniform mat4 VP;varying vec3 vn;varying vec3 vq;varying vec3 vp;
+void main(){vn=n;vq=q;vp=p;gl_Position=VP*vec4(p,1.0);}`;
+const SFS=`precision mediump float;varying vec3 vn;varying vec3 vq;varying vec3 vp;uniform vec3 L;uniform vec3 eye;
+float h(float x){return fract(sin(x*12.9898)*43758.5453);}
+void main(){vec3 N=normalize(vn);vec3 V=normalize(eye-vp);if(dot(N,V)<0.0)N=-N;
+ float ten=vq.y;float act=vq.z;
+ float a=vq.x*6.2831853;float k=floor(a*7.0);float fib=0.82+0.18*smoothstep(0.15,0.5,abs(fract(a*7.0)-0.5)*2.0)*(0.7+0.3*h(k));   // fibre bundles along the length
+ vec3 red=act>0.0?mix(vec3(0.62,0.16,0.13),vec3(0.86,0.12,0.10),act):mix(vec3(0.62,0.16,0.13),vec3(0.86,0.66,0.62),-act);
+ vec3 base=mix(red*fib,vec3(0.90,0.86,0.76),ten);
+ float d=max(dot(N,normalize(L)),0.0);float s=pow(max(dot(N,normalize(normalize(L)+V)),0.0),40.0)*(0.25+0.35*ten);
+ float rim=pow(1.0-max(dot(N,V),0.0),3.0)*0.15;
+ gl_FragColor=vec4(base*(0.38+0.7*d)+s+rim,1.0);}`;
+let SP=null;
+const SPR=14,SPN=28;
+function spinPath(m,M,u){const U=m.un,S=U[6];const tr=(s,p)=>M?xf(M[s],p):p;const ad=(p,v,k)=>[p[0]+v[0]*k,p[1]+v[1]*k,p[2]+v[2]*k];
+  const oa=S.slice(7,10),vw=S.slice(10,13),ib=S.slice(13,16),V0=S.slice(1,4);
+  const O=tr(U[0],ad(U[3],oa,u)),I=tr(U[2],ad(U[4],ib,u)),V=tr(S[4],ad(V0,vw,u));
+  let W=sb(tr(S[4],ad(V0,vw,1)),tr(S[4],ad(V0,vw,-1)));if(Math.hypot(W[0],W[1],W[2])<0.2)W=sb(tr(U[0],ad(U[3],oa,1)),tr(U[0],ad(U[3],oa,-1)));if(Math.hypot(W[0],W[1],W[2])<0.05)W=[1,0,0];
+  const C=[0,1,2].map(k=>2*V[k]-(O[k]+I[k])/2);const P=[];
+  for(let i=0;i<=SPN;i++){const t=i/SPN,a=(1-t)*(1-t),b=2*t*(1-t),c=t*t;P.push([0,1,2].map(k=>a*O[k]+b*C[k]+c*I[k]));}
+  let L=0;for(let i=1;i<P.length;i++)L+=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1],P[i][2]-P[i-1][2]);return {P,L,W};}
+function drawSpin(){
+  if(!SP){const pr=prog(SVS,SFS).p;SP={pr,vb:gl.createBuffer(),ib:gl.createBuffer(),u:{VP:gl.getUniformLocation(pr,'VP'),L:gl.getUniformLocation(pr,'L'),eye:gl.getUniformLocation(pr,'eye')},a:['p','n','q'].map(x=>gl.getAttribLocation(pr,x))};}
+  const ms=MESH.filter(m=>m.ready&&m.ma&&m.un&&m.un[6]&&visible(m));if(!ms.length)return;
+  const vd=[],id=[];
+  for(const m of ms){const S=m.un[6],r0=S[0],oaL=Math.hypot(S[7],S[8],S[9]),wl0=Math.hypot(S[10],S[11],S[12]);
+    const K=Math.max(S[5]||1,Math.min(8,Math.round(2*oaL/3.5)));      // broad origins (latissimus, pectoralis, trapezius…) become a fan of bundles
+    const rT=K>1?Math.min(S[6]||r0,1.0):r0,wl=Math.max(wl0,oaL*0.6);
+    if(!m.L0)m.L0=[];
+    for(let k=0;k<K;k++){if(vd.length/9>60000)break;
+    const u=K===1?0:(-1+2*k/(K-1))*0.8;
+    if(m.L0[k]==null)m.L0[k]=spinPath(m,null,u).L;
+    const {P,L,W}=spinPath(m,MO.M,u),L0=m.L0[k];
+    const tl=0.13*L0,lb0=L0-2*tl,lb=Math.max(L-2*tl,0.25*lb0);        // tendons keep their length, the belly takes the change
+    const g=Math.min(Math.max(Math.sqrt(lb0/lb),0.6),1.7);
+    const rw=(K===1?r0:Math.max(wl*1.6/K*0.62,rT))*g,rh=(K===1?r0:rT)*g,rt=Math.max(0.12*Math.min(rw,rh),0.1);
+    const ta=Math.min(Math.max(tl/L,0.04),0.38),act=m.ma*(0.25+0.75*MO.u);
+    const T0=nrm(sb(P[2],P[0]));let Nf=K===1?nrm(cr(T0,Math.abs(T0[1])<0.9?[0,1,0]:[1,0,0])):nrm(sb(W,T0.map(x=>x*dt(W,T0))));
+    const base=vd.length/9;
+    for(let i=0;i<=SPN;i++){const t=i/SPN;const T=nrm(sb(P[Math.min(i+1,SPN)],P[Math.max(i-1,0)]));
+      Nf=nrm(sb(Nf,T.map(x=>x*dt(Nf,T))));const B=cr(T,Nf);
+      const bt=t<ta||t>1-ta?0:Math.pow(Math.sin(Math.PI*(t-ta)/(1-2*ta)),0.75);
+      const ra=rt+(rw-rt)*bt,rb=rt+(rh-rt)*bt,ten=1-Math.min(bt*4,1);
+      for(let j=0;j<SPR;j++){const a=j/SPR*Math.PI*2,ca=Math.cos(a),sa=Math.sin(a);
+        const px=P[i][0]+Nf[0]*ca*ra+B[0]*sa*rb,py=P[i][1]+Nf[1]*ca*ra+B[1]*sa*rb,pz=P[i][2]+Nf[2]*ca*ra+B[2]*sa*rb;
+        const n=nrm([Nf[0]*ca*rb+B[0]*sa*ra,Nf[1]*ca*rb+B[1]*sa*ra,Nf[2]*ca*rb+B[2]*sa*ra]);
+        vd.push(px,py,pz,n[0],n[1],n[2],j/SPR+k*0.37,ten,act);}}
+    for(let i=0;i<SPN;i++)for(let j=0;j<SPR;j++){const a=base+i*SPR+j,b=base+i*SPR+(j+1)%SPR,c=a+SPR,d=b+SPR;id.push(a,c,b,b,c,d);}
+  }}
+  gl.useProgram(SP.pr);gl.bindBuffer(gl.ARRAY_BUFFER,SP.vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vd),gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,SP.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(id),gl.DYNAMIC_DRAW);
+  for(let k=0;k<8;k++)gl.disableVertexAttribArray(k);
+  const [ap,an,aq]=SP.a;gl.enableVertexAttribArray(ap);gl.vertexAttribPointer(ap,3,gl.FLOAT,false,36,0);
+  gl.enableVertexAttribArray(an);gl.vertexAttribPointer(an,3,gl.FLOAT,false,36,12);gl.enableVertexAttribArray(aq);gl.vertexAttribPointer(aq,3,gl.FLOAT,false,36,24);
+  gl.uniformMatrix4fv(SP.u.VP,false,VPm);gl.uniform3fv(SP.u.eye,eye);
+  const f=nrm(sb(eye,cam.t)),r=nrm(cr([0,1,0],f)),up=cr(f,r);gl.uniform3fv(SP.u.L,nrm([f[0]*0.75-r[0]*0.45+up[0]*0.55,f[1]*0.75-r[1]*0.45+up[1]*0.55,f[2]*0.75-r[2]*0.45+up[2]*0.55]));
+  gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);gl.depthMask(true);gl.drawElements(gl.TRIANGLES,id.length,gl.UNSIGNED_SHORT,0);gl.enable(gl.CULL_FACE);
+  for(let k=0;k<8;k++)gl.disableVertexAttribArray(k);for(const k of [0,1,2,3,4])gl.enableVertexAttribArray(k);
+}
 const xf=(M,p)=>[M[0]*p[0]+M[1]*p[1]+M[2]*p[2]+M[3],M[4]*p[0]+M[5]*p[1]+M[6]*p[2]+M[7],M[8]*p[0]+M[9]*p[1]+M[10]*p[2]+M[11]];
 function musU(u,m){if(!(MO.on&&MO.ready&&m.un&&MO.M.length)){gl.uniform1f(u.mus,0);return;}
   const U=m.un,[a,b,e]=U;gl.uniform3f(u.uS,a,b,e);gl.uniform1f(u.uMid,(b!==a&&b!==e)?1:0);const K=U[5]||[0.5,0.5,0.3,0.5];gl.uniform3f(u.uK,K[0],K[1],K[2]);gl.uniform1f(u.uKm,K[3]||0.5);gl.uniform1f(u.uHug,K[4]||0);gl.uniform1f(u.uEl,K[5]==null?0.55:K[5]);gl.uniform1i(u.uTh,SI('THORAX'));
@@ -770,7 +833,7 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.s
 #upd button.sec{background:#e9e2d8;color:#2a2420}
 </style>
 <script>
-window.__NOTES=["肩胛帶肌群（斜方肌、菱形肌、提肩胛肌、前鋸肌、胸小肌、闊背肌、胸大肌、旋轉肌袖）改為依真正的起止骨附著，動作時一起協調伸縮", "胸廓上的肌肉改為貼著肋骨籠滑動，肩胛骨前突、後縮時不再穿進胸廓或露出破洞", "肩胛骨上旋改為伴隨手臂上舉（肩肱節律 2:1），扇形肌纖維向止點收攏、不再撕裂"];
+window.__NOTES=["所有關節動作改成新的收縮顯示：參與的肌肉每一格依起點、止點重新長出來，體積固定，收縮時變短變粗、被拉長時變細", "闊背肌、胸大肌、斜方肌、臀大肌等寬大的肌肉改成扇形的多束肌束，往止點收攏", "主動肌紅色、被拉長的拮抗肌淡色；其他肌肉淡化成半透明當背景，不再出現破圖"];
 function updBox(title,ver,notes,btns){const d=document.createElement('div');d.id='upd';
  d.innerHTML='<div class="box"><h3>'+title+'</h3><div class="ver">'+ver+'</div><ul>'+notes.map(n=>'<li>'+n+'</li>').join('')+'</ul><div class="row"></div></div>';
  btns.forEach(([t,f,sec])=>{const b=document.createElement('button');b.textContent=t;if(sec)b.className='sec';b.onclick=()=>{d.remove();f&&f();};d.querySelector('.row').appendChild(b);});
