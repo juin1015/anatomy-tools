@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anatomy tools</title>
-<script>window.__V='16';window.__pre={atlas:fetch('atlas.json?v=16').then(function(r){return r.json()}),a:fetch('model-a.bin?v=16')};</script>
+<script>window.__V='17';window.__pre={atlas:fetch('atlas.json?v=17').then(function(r){return r.json()}),a:fetch('model-a.bin?v=17')};</script>
 <meta name="application-name" content="Anatomy tools">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -221,13 +221,26 @@ const clampF=(v,a,b)=>Math.max(a,Math.min(b,v));
 // ---------- shaders ----------
 const VS=`attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute vec3 f;attribute float t;attribute float fs;
 uniform mat4 VP;uniform vec3 qmin;uniform vec3 qsize;uniform float rig;uniform float act;uniform vec4 Q[66];
-uniform vec3 uS;uniform float uMid;uniform vec3 uK;uniform float uKm;uniform float uHug;uniform float uEl;uniform int uTh;uniform float uPath;uniform vec3 pO;uniform vec3 pV;uniform vec3 pI;uniform vec3 cO;uniform vec3 cV;uniform vec3 cI;uniform vec4 qV;uniform float uG;uniform vec2 uL;varying vec2 vsc;uniform float mus;uniform vec3 mO;uniform vec3 mI;uniform vec3 mO2;uniform vec3 mI2;uniform float lam;
+uniform vec3 uS;uniform float uMid;uniform vec3 uK;uniform float uKm;uniform float uHug;uniform float uEl;uniform int uTh;uniform float uPath;uniform vec3 pO;uniform vec3 pV;uniform vec3 pI;uniform vec3 cO;uniform vec3 cV;uniform vec3 cI;uniform vec4 qV;uniform float uG;uniform vec2 uL;uniform vec4 NP[56];uniform float uNn;varying vec2 vsc;uniform float mus;uniform vec3 mO;uniform vec3 mI;uniform vec3 mO2;uniform vec3 mI2;uniform float lam;
 varying vec3 vn;varying vec3 vc;varying vec3 vw;varying vec3 vf;varying float vt;varying vec3 vp;
 vec3 qrot(vec4 q,vec3 v){return v+2.0*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 float rcage(vec3 x){float rx=mix(12.6,9.6,smoothstep(126.0,140.0,x.y));vec2 q=vec2(x.x/rx,(x.z-0.7)/10.0);return length(q);}
 vec3 bz(vec3 O,vec3 V,vec3 I,float t){vec3 C=2.0*V-0.5*(O+I);float a=1.0-t;return a*a*O+2.0*a*t*C+t*t*I;}
 vec3 bd(vec3 O,vec3 V,vec3 I,float t){vec3 C=2.0*V-0.5*(O+I);return normalize(2.0*(1.0-t)*(C-O)+2.0*t*(I-C)+vec3(1e-6));}
 vec3 tq(vec4 r,vec4 d){return 2.0*(r.w*d.xyz-d.w*r.xyz+cross(r.xyz,d.xyz));}
+vec3 pdef(vec3 w,vec3 O0,vec3 V0,vec3 I0,vec3 O1,vec3 V1,vec3 I1,vec4 q,float L0,float L1,out float t,out float lamB,out vec4 qm,out float dist,out float s0){
+ vec3 D0=I0-O0;t=clamp(dot(w-O0,D0)/max(dot(D0,D0),1e-4),0.0,1.0);
+ float tl=0.13*L0;s0=t*L0;float lb=max(L1-2.0*tl,0.3*(L0-2.0*tl));lamB=lb/(L0-2.0*tl);   // tendons keep their length; only the belly (sarcomeres) shortens
+ float s1=s0<tl?s0:(s0>L0-tl?tl+lb+(s0-(L0-tl)):tl+(s0-tl)*lamB);float t1=clamp(s1/(2.0*tl+lb),0.0,1.0);
+ vec3 B0=bz(O0,V0,I0,t),T0=bd(O0,V0,I0,t),B1=bz(O1,V1,I1,t1),T1=bd(O1,V1,I1,t1);
+ vec3 T0r=qrot(q,T0);qm=normalize(vec4(cross(T0r,T1),1.0+dot(T0r,T1)));
+ vec3 dv=w-B0;float dl=dot(dv,T0);vec3 dr=dv-T0*dl;dist=length(dr);
+ float bell=smoothstep(0.0,0.35,t)*smoothstep(1.0,0.65,t);float g=mix(1.0,clamp(inversesqrt(max(lamB,0.1)),0.75,1.45),bell);
+ vec3 dw=qrot(qm,qrot(q,dr*g+T0*dl));
+ float hh=0.04;vec3 dT=bd(O1,V1,I1,min(t1+hh,1.0))-bd(O1,V1,I1,max(t1-hh,0.0));float Lc=length(V1-O1)+length(I1-V1);
+ float kk=length(dT)/(2.0*hh*max(Lc,1.0));vec3 Nk=dT/max(length(dT),1e-5);float c=dot(dw,Nk);float mc=0.8/max(kk,1e-4);
+ if(c>0.0){float c2=mc*(1.0-exp(-c/mc));dw+=Nk*(c2-c);}   // inner side of a tight bend is squeezed instead of folding over itself
+ return B1+dw;}
 void main(){vec3 w=qmin+p*qsize;vc=c;vw=w;vt=t;vsc=vec2(0.0);vec3 nn=n;vec3 ff=f;vec3 pw=w;
  if(rig>0.5){int a=int(uS.x+0.5);int b=int(uS.y+0.5);int e=int(uS.z+0.5);
   vec3 d=mI-mO;float tt=clamp(dot(w-mO,d)/max(dot(d,d),1e-4),0.0,1.0);
@@ -252,19 +265,16 @@ void main(){vec3 w=qmin+p*qsize;vc=c;vw=w;vt=t;vsc=vec2(0.0);vec3 nn=n;vec3 ff=f
    vec3 nr=qrot(ic,qrot(re,n));vec3 fr=qrot(ic,qrot(re,f));float gw=g*we;
    nn=qrot(ra,mix(n,nr,gw));ff=qrot(ra,mix(f,fr,gw));}
   if(uPath>0.5){   // real muscle carried along its origin->insertion path: shortens and thickens with constant volume
-   vec3 D0=pI-pO;float t=clamp(dot(w-pO,D0)/max(dot(D0,D0),1e-4),0.0,1.0);
-   float L0=uL.x,L1=uL.y,tl=0.13*L0,s0=t*L0,lb=max(L1-2.0*tl,0.3*(L0-2.0*tl)),lamB=lb/(L0-2.0*tl);   // tendons keep their length; only the belly (sarcomeres) shortens
-   float s1=s0<tl?s0:(s0>L0-tl?tl+lb+(s0-(L0-tl)):tl+(s0-tl)*lamB);float t1=clamp(s1/(2.0*tl+lb),0.0,1.0);
+   float t,lamB,dist,s0;vec4 qm;
+   vec3 pp=pdef(w,pO,pV,pI,cO,cV,cI,qV,uL.x,uL.y,t,lamB,qm,dist,s0);
    vsc=vec2(s0,lamB);
-   vec3 B0=bz(pO,pV,pI,t),T0=bd(pO,pV,pI,t),B1=bz(cO,cV,cI,t1),T1=bd(cO,cV,cI,t1);
-   vec3 T0r=qrot(qV,T0);vec4 qm=normalize(vec4(cross(T0r,T1),1.0+dot(T0r,T1)));
-   vec3 dv=w-B0;float dl=dot(dv,T0);vec3 dr=dv-T0*dl;
-   float bell=smoothstep(0.0,0.35,t)*smoothstep(1.0,0.65,t);float g=mix(1.0,uG,bell);
-   vec3 dw=qrot(qm,qrot(qV,dr*g+T0*dl));
-   {float hh=0.04;vec3 dT=bd(cO,cV,cI,min(t1+hh,1.0))-bd(cO,cV,cI,max(t1-hh,0.0));float Lc=length(cV-cO)+length(cI-cV);
-    float kk=length(dT)/(2.0*hh*max(Lc,1.0));vec3 Nk=dT/max(length(dT),1e-5);float c=dot(dw,Nk);float mc=0.8/max(kk,1e-4);
-    if(c>0.0){float c2=mc*(1.0-exp(-c/mc));dw+=Nk*(c2-c);}}   // inner side of a tight bend is squeezed instead of folding over itself
-   vec3 pp=B1+dw;
+   float wsum=1.0;vec3 acc=pp;   // neighbouring muscles share their motion where they touch, so no gaps open between them
+   for(int k=0;k<8;k++){if(float(k)>=uNn)break;
+    vec4 a0=NP[k*7],a1=NP[k*7+1],a2=NP[k*7+2];float tk,lk,dk,sk;vec4 qk;
+    vec3 pk=pdef(w,a0.xyz,a1.xyz,a2.xyz,NP[k*7+3].xyz,NP[k*7+4].xyz,NP[k*7+5].xyz,NP[k*7+6],a0.w,a2.w,tk,lk,qk,dk,sk);
+    float x=max(dk-a1.w,0.0)/2.5;float wk=1.0*exp(-x*x)*smoothstep(0.0,0.15,tk)*smoothstep(1.0,0.85,tk);
+    acc+=pk*wk;wsum+=wk;}
+   pp=acc/wsum;
    vec4 qa=Q[a*2],qe=Q[e*2];
    float wa_=1.0-smoothstep(0.0,0.12,t),we_=smoothstep(0.88,1.0,t),wp=1.0-wa_-we_;
    pw=pp*wp+(qrot(qa,w)+tq(qa,Q[a*2+1]))*wa_+(qrot(qe,w)+tq(qe,Q[e*2+1]))*we_;
@@ -378,7 +388,7 @@ function bindMesh(m,withCol){
 }
 function setCommon(pr){gl.uniformMatrix4fv(pr.u.VP,false,VPm);gl.uniform3fv(pr.u.qmin,ATL.qmin);gl.uniform3fv(pr.u.qsize,ATL.qsize);
   gl.uniform1f(pr.u.rig,MO.on&&MO.ready?1:0);if(MO.on&&MO.ready)gl.uniform4fv(pr.u['Q[0]'],MO.Q);gl.uniform1f(pr.u.act,0);gl.uniform1f(pr.u.mus,0);}
-function draw(){
+function draw(){FID++;
   camMats();gl.viewport(0,0,W,H);gl.clearColor(TH.bg[0],TH.bg[1],TH.bg[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   if(!ATL)return;
   gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
@@ -558,11 +568,20 @@ function drawSpin(){
 }
 const xf=(M,p)=>[M[0]*p[0]+M[1]*p[1]+M[2]*p[2]+M[3],M[4]*p[0]+M[5]*p[1]+M[6]*p[2]+M[7],M[8]*p[0]+M[9]*p[1]+M[10]*p[2]+M[11]];
 const pathOn=m=>MO.g===2&&m.un&&m.un.length>6&&m.un[0]!==m.un[2];   // sample: elbow & forearm group
-function pathU(u,m){const U=m.un,S=U[6],V=S.slice(1,4),sV=S[4];
-  if(m.PL0==null)m.PL0=spinPath(m,null,0).L;const L=spinPath(m,MO.M,0).L,L0=m.PL0,tl=0.13*L0,lb0=L0-2*tl,lb=Math.max(L-2*tl,0.3*lb0);
-  gl.uniform1f(u.uPath,1);gl.uniform3fv(u.pO,U[3]);gl.uniform3fv(u.pV,V);gl.uniform3fv(u.pI,U[4]);
-  gl.uniform3fv(u.cO,xf(MO.M[U[0]],U[3]));gl.uniform3fv(u.cV,xf(MO.M[sV],V));gl.uniform3fv(u.cI,xf(MO.M[U[2]],U[4]));
-  gl.uniform4fv(u.qV,MO.Q.subarray(sV*8,sV*8+4));gl.uniform2f(u.uL,L0,L);gl.uniform1f(u.uG,Math.min(Math.max(Math.sqrt(lb0/lb),0.75),1.45));}
+let FID=0;
+function pathD(m){if(m.PF===FID)return m.PD;const U=m.un,S=U[6],V=S.slice(1,4),sV=S[4];
+  if(m.PL0==null)m.PL0=spinPath(m,null,0).L;const L=spinPath(m,MO.M,0).L;
+  const cO=xf(MO.M[U[0]],U[3]),cV=xf(MO.M[sV],V),cI=xf(MO.M[U[2]],U[4]),q=MO.Q.subarray(sV*8,sV*8+4);
+  m.PD=[...U[3],m.PL0,...V,S[0],...U[4],L,...cO,0,...cV,0,...cI,0,q[0],q[1],q[2],q[3]];m.PF=FID;return m.PD;}
+function pathNb(m){if(m.NB&&m.NBg===MO.g)return m.NB;const V=m.un[6].slice(1,4);
+  m.NB=MESH.filter(x=>x!==m&&x.ready&&pathOn(x)).map(x=>{const W=x.un[6];return [Math.hypot(W[1]-V[0],W[2]-V[1],W[3]-V[2]),x];})
+    .filter(a=>a[0]<12).sort((a,b)=>a[0]-b[0]).slice(0,8).map(a=>a[1]);m.NBg=MO.g;return m.NB;}
+function pathU(u,m){const D=pathD(m),U=m.un;
+  gl.uniform1f(u.uPath,1);gl.uniform3f(u.pO,D[0],D[1],D[2]);gl.uniform3f(u.pV,D[4],D[5],D[6]);gl.uniform3f(u.pI,D[8],D[9],D[10]);
+  gl.uniform3f(u.cO,D[12],D[13],D[14]);gl.uniform3f(u.cV,D[16],D[17],D[18]);gl.uniform3f(u.cI,D[20],D[21],D[22]);
+  gl.uniform4f(u.qV,D[24],D[25],D[26],D[27]);gl.uniform2f(u.uL,D[3],D[11]);
+  const nb=pathNb(m),arr=new Float32Array(56*4);nb.forEach((x,k)=>arr.set(pathD(x),k*28));
+  if(u['NP[0]'])gl.uniform4fv(u['NP[0]'],arr);gl.uniform1f(u.uNn,nb.length);}
 function musU(u,m){gl.uniform1f(u.uPath,0);if(!(MO.on&&MO.ready&&m.un&&MO.M.length)){gl.uniform1f(u.mus,0);return;}
   if(pathOn(m))pathU(u,m);
   const U=m.un,[a,b,e]=U;gl.uniform3f(u.uS,a,b,e);gl.uniform1f(u.uMid,(b!==a&&b!==e)?1:0);const K=U[5]||[0.5,0.5,0.3,0.5];gl.uniform3f(u.uK,K[0],K[1],K[2]);gl.uniform1f(u.uKm,K[3]||0.5);gl.uniform1f(u.uHug,K[4]||0);gl.uniform1f(u.uEl,K[5]==null?0.55:K[5]);gl.uniform1i(u.uTh,SI('THORAX'));
@@ -868,7 +887,7 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.s
 #upd button.sec{background:#e9e2d8;color:#2a2420}
 </style>
 <script>
-window.__NOTES=["肱二頭肌的止點修正：肌腹和肌腱都拉向橈骨粗隆，屈肘時不再有一片肌肉懸在手肘外面", "其他由好幾片組成的肌肉也改成共用正確的骨頭附著點", "肌節橫紋調淡，只保留隱約的紋路"];
+window.__NOTES=["相鄰的肌肉在接觸的地方一起動：屈肘時肱二頭肌、肱肌、肱橈肌、肱三頭肌之間不再拉開空洞", "每條肌肉仍各自依起止點收縮；越靠近鄰居的部分越跟著鄰居走，接縫平順"];
 function updBox(title,ver,notes,btns){const d=document.createElement('div');d.id='upd';
  d.innerHTML='<div class="box"><h3>'+title+'</h3><div class="ver">'+ver+'</div><ul>'+notes.map(n=>'<li>'+n+'</li>').join('')+'</ul><div class="row"></div></div>';
  btns.forEach(([t,f,sec])=>{const b=document.createElement('button');b.textContent=t;if(sec)b.className='sec';b.onclick=()=>{d.remove();f&&f();};d.querySelector('.row').appendChild(b);});
