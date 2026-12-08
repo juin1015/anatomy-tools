@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anatomy tools</title>
-<script>window.__V='17';window.__pre={atlas:fetch('atlas.json?v=17').then(function(r){return r.json()}),a:fetch('model-a.bin?v=17')};</script>
+<script>window.__V='18';window.__pre={atlas:fetch('atlas.json?v=18').then(function(r){return r.json()}),a:fetch('model-a.bin?v=18')};</script>
 <meta name="application-name" content="Anatomy tools">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -99,14 +99,30 @@ button{cursor:pointer}
   <label class="op">肌肉透明度<input type="range" id="alpha" min="15" max="100" value="100" aria-label="肌肉不透明度"></label>
 </div>
 <section class="mo" id="mo" hidden aria-label="關節動作">
-  <div class="mh"><b>關節動作</b><span class="hint2">紅色＝收縮的主動肌，淡色＝被拉長的拮抗肌</span><button class="x" id="moX" aria-label="關閉動作">×</button></div>
+  <div class="mh"><b>關節動作</b><span class="hint2">紅色＝收縮的主動肌，淡色＝被拉長的拮抗肌</span><button class="pb" id="moEdB" aria-pressed="false">編輯</button><button class="x" id="moX" aria-label="關閉動作">×</button></div>
   <div class="groups" id="moG"></div>
   <div class="groups" id="moM" style="padding-top:0"></div>
   <div class="mrow"><span id="moSideL">側別</span><div class="segc" id="moSide"><button data-s="R">右</button><button data-s="L">左</button></div>
     <button id="moPlay" class="pb">暫停</button><input type="range" id="moT" min="0" max="1000" value="0" aria-label="動作角度">
     <button id="moOnly" class="pb" aria-pressed="false">只看參與肌群</button></div>
   <div class="mi" id="moInfo"></div>
+  <div class="ed" id="moEd" hidden></div>
 </section>
+<div class="mk" id="mkO" hidden>起</div><div class="mk" id="mkI" hidden>止</div>
+<style>
+.ed{padding:4px 14px 12px;font-size:13px;max-height:40vh;overflow:auto;border-top:1px solid var(--line);margin-top:6px}
+.ed h4{margin:10px 0 4px;font-size:12px;color:var(--mute);font-weight:600}
+.ed .rr{display:flex;align-items:center;gap:8px;margin:4px 0}.ed .rr span{width:64px;flex:none}.ed .rr input[type=range]{flex:1;accent-color:var(--acc)}.ed .rr output{width:48px;text-align:right;font-variant-numeric:tabular-nums}
+.ed .chips{display:flex;flex-wrap:wrap;gap:6px}.ed .chips button{border:1px solid var(--line);border-radius:14px;padding:4px 10px;font-size:13px;background:transparent;color:var(--ink)}
+.ed .chips button.ag{background:#c62f22;border-color:#c62f22;color:#fff}.ed .chips button.an{background:#e8d9cc;border-color:#e8d9cc;color:#5a4a3e}
+.ed .add{display:flex;gap:6px;margin-top:6px}.ed .add input{flex:1;min-width:0;height:32px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:transparent;color:var(--ink);font-size:13px}
+.ed .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.ed small{color:var(--mute)}
+.mk{position:fixed;z-index:3;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;pointer-events:none;box-shadow:0 0 0 2px #fff,0 2px 8px rgba(0,0,0,.4)}
+#mkO{background:#1f9d55}#mkI{background:#2563eb}
+.card .att{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.card .att button{height:32px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:transparent;font-size:13px;color:var(--ink)}
+.card .att button[aria-pressed=true]{background:var(--accbg);border-color:var(--acc);color:var(--acc)}
+</style>
 <style>
 .mo{position:fixed;z-index:4;left:calc(var(--sl) + 12px);bottom:calc(var(--sb) + 70px);width:min(460px,calc(100vw - 24px));background:var(--panel);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(12px);box-shadow:0 8px 30px rgba(0,0,0,.18);padding-bottom:8px}
 .mo .mh{display:flex;align-items:center;gap:8px;padding:10px 12px 0 14px}.mo .mh b{font:600 16px "Noto Serif TC",serif;flex:none}
@@ -135,6 +151,7 @@ button{cursor:pointer}
     <button id="bIso" aria-pressed="false">只看這條</button>
     <button id="bFade" aria-pressed="true">其他半透明</button>
   </div>
+  <div class="att" id="cAtt" hidden><button id="bAtt" aria-pressed="false">調整接點</button><button id="bSetO" hidden>移動起點</button><button id="bSetI" hidden>移動止點</button><button id="bAttR" hidden>還原接點</button></div>
 </section>
 
 <style>
@@ -357,6 +374,7 @@ function visible(m){if(!m.ready)return false;const e=m.e;
   if(S.sel&&S.iso) return e===S.sel||(e.kind!=='muscle'&&e.kind!=='tendon'&&S.layers.b);
   if(e===S.sel) return true;return !!S.layers[e.layer];}
 function alphaOf(m){const e=m.e;if(e===S.sel)return 1;
+  if(ED.att&&(e.kind==='muscle'||e.kind==='tendon'))return 0.18;
   if(spinOn()&&(e.kind==='muscle'||e.kind==='tendon'))return (m.ma&&m.un&&m.un[6])?0:0.1;
   if(MO.on&&MO.only&&(e.kind==='muscle'||e.kind==='tendon'))return m.ma?1:0.07;
   if(e.layer==='b') return (S.sel&&S.fade&&S.sel.layer==='b')?0.35:1;
@@ -388,7 +406,7 @@ function bindMesh(m,withCol){
 }
 function setCommon(pr){gl.uniformMatrix4fv(pr.u.VP,false,VPm);gl.uniform3fv(pr.u.qmin,ATL.qmin);gl.uniform3fv(pr.u.qsize,ATL.qsize);
   gl.uniform1f(pr.u.rig,MO.on&&MO.ready?1:0);if(MO.on&&MO.ready)gl.uniform4fv(pr.u['Q[0]'],MO.Q);gl.uniform1f(pr.u.act,0);gl.uniform1f(pr.u.mus,0);}
-function draw(){FID++;
+function draw(){FID++;edMarks();
   camMats();gl.viewport(0,0,W,H);gl.clearColor(TH.bg[0],TH.bg[1],TH.bg[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   if(!ATL)return;
   gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
@@ -453,7 +471,7 @@ cv.addEventListener('wheel',e=>{e.preventDefault();goal.dist=clampF(goal.dist*Ma
 cv.addEventListener('dblclick',()=>{if(S.sel)focusSel();});
 function panBy(dx,dy){const f=nrm(sb(eye,cam.t)),r=nrm(cr([0,1,0],f)),up=cr(f,r);const s=goal.dist*0.0016*(800/Math.max(400,H/DPR));
   for(let i=0;i<3;i++)goal.t[i]+=(-r[i]*dx+up[i]*dy)*s;}
-function tap(x,y){const m=pick(x,y);if(m){select(m.e,false);}else select(null);}
+function tap(x,y){if(ED.set){edPlace(x,y);return;}if(ED.addTap){const m0=pick(x,y);if(m0&&m0.e.kind==='muscle')edAdd(m0.e.id);return;}const m=pick(x,y);if(m){select(m.e,false);}else select(null);}
 window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
   if(e.key==='ArrowLeft')goal.yaw+=0.3;else if(e.key==='ArrowRight')goal.yaw-=0.3;else if(e.key==='ArrowUp')goal.pitch=clampF(goal.pitch+0.2,-1.45,1.45);
   else if(e.key==='ArrowDown')goal.pitch=clampF(goal.pitch-0.2,-1.45,1.45);else if(e.key==='+'||e.key==='=')goal.dist=clampF(goal.dist*0.85,8,520);
@@ -706,21 +724,121 @@ function moRender(){
   $('#moSide').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===MO.side));
   $('#moSideL').textContent=isLimb()?'側別':'方向';
   $('#moPlay').textContent=MO.play?'暫停':'播放';$('#moOnly').setAttribute('aria-pressed',MO.only);}
-function moStart(fly=true){roles();MO.ph=0;MO.t0=performance.now();MO.play=true;moRender();moInfo();if(fly)moFocus();kick();}
+function moStart(fly=true){ED.addTap=false;roles();MO.ph=0;MO.t0=performance.now();MO.play=true;moRender();moInfo();edRender();if(fly)moFocus();kick();}
 async function moLoad(){if(MO.ready||MO.loading)return;MO.loading=true;ATL.units.forEach((u,pk)=>{MESH[pk].un=u;});
   try{const z=await readBody(fetch(ATL.fib.file+'?v='+window.__V),ATL.fib.gz);const raw=(z[0]===0x1f&&z[1]===0x8b)?await gunzip(z):z;
     let o=0;for(const [pk,v] of ATL.fib.parts){MESH[pk].so=o;o+=v;}
     SKB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,SKB);gl.bufferData(gl.ARRAY_BUFFER,raw,gl.STATIC_DRAW);}
-  finally{MO.loading=false;}MO.ready=true;}
+  finally{MO.loading=false;}MO.ready=true;edApplyAtt();}
 async function moOpen(){if(!ATL||!ATL.units||!ATL.fib||!MESH.length||!MESH.some(m=>m.ready)){toast('模型還在載入，請稍候再開啟動作');setTimeout(()=>toast(''),2500);return;}
   $('#mo').hidden=false;$('#moBtn').setAttribute('aria-pressed','true');
   try{await moLoad();}catch(e){toast('動作資料載入失敗，請重新整理');MO.loading=false;return;}
   MO.on=true;moStart();}
 function moClose(){$('#mo').hidden=true;$('#moBtn').setAttribute('aria-pressed','false');MO.on=false;MESH.forEach(x=>x.ma=0);kick();}
 function moTick(now){if(!MO.on)return false;
-  if(MO.play){MO.ph=(now-MO.t0)/4200;MO.u=0.5-0.5*Math.cos(MO.ph*2*Math.PI);$('#moT').value=Math.round(MO.u*1000);}
+  if(MO.play){MO.ph=(now-MO.t0)/(MO.dur||4200);MO.u=0.5-0.5*Math.cos(MO.ph*2*Math.PI);$('#moT').value=Math.round(MO.u*1000);}
   moPose();return MO.play;}
 
+// ---------- editor: attachments, motion ranges, participating muscles (saved on this device; exportable) ----------
+const ED={on:false,att:false,set:null,addTap:false,data:{att:{},mo:{},dur:4200}};
+const MO0=JSON.parse(JSON.stringify(MOTIONS.map(g=>g[3].map(m=>[m[2],m[3],m[4],m[5]]))));
+try{const s=JSON.parse(localStorage.getItem('anat-edits')||'null');if(s)ED.data=Object.assign(ED.data,s);}catch(e){}
+const edSave=()=>{try{localStorage.setItem('anat-edits',JSON.stringify(ED.data));}catch(e){}};
+const SEGN=i=>ATL.rig.seg[i],SEGI=n=>ATL.rig.seg.indexOf(n);
+const mirSeg=n=>n.endsWith('_R')?n.slice(0,-2)+'_L':n.endsWith('_L')?n.slice(0,-2)+'_R':n;
+function edApplyMo(){MOTIONS.forEach((g,gi)=>g[3].forEach((m,mi)=>{const o=MO0[gi][mi],d=ED.data.mo[gi+'.'+mi];
+  m[2]=d&&d.from!=null?d.from:o[0];m[3]=d&&d.to!=null?d.to:o[1];m[4]=d&&d.ag?d.ag.slice():o[2].slice();m[5]=d&&d.an?d.an.slice():o[3].slice();}));
+  MO.dur=ED.data.dur||4200;}
+function edPartsOf(id,side){return MESH.filter(x=>x.e.id===id&&x.un&&x.un.length>4&&(x.side===side||x.side==='M'));}
+function edApplyAtt(){if(!MO.ready)return;
+  for(const m of MESH)if(m.un0){m.un[0]=m.un0[0];m.un[2]=m.un0[2];m.un[3]=m.un0[3];m.un[4]=m.un0[4];}
+  for(const k in ED.data.att){const [id,side]=k.split('|'),d=ED.data.att[k];
+    for(const sd of [side,side==='R'?'L':'R']){const mir=sd!==side;
+      for(const m of edPartsOf(id,sd)){if(!m.un0)m.un0=[m.un[0],0,m.un[2],m.un[3].slice(),m.un[4].slice()];
+        if(d.o){m.un[0]=SEGI(mir?mirSeg(d.os):d.os);m.un[3]=mir?[-d.o[0],d.o[1],d.o[2]]:d.o.slice();}
+        if(d.i){m.un[2]=SEGI(mir?mirSeg(d.is):d.is);m.un[4]=mir?[-d.i[0],d.i[1],d.i[2]]:d.i.slice();}
+        m.PL0=null;m.L0=null;m.NB=null;m.PF=-1;}}}
+  for(const m of MESH){m.NB=null;}kick();}
+edApplyMo();
+// rest-pose surface position under a tap (bones only): two 8-bit passes give ~0.2 mm steps
+const PPF=`precision highp float;varying vec3 vw;uniform vec3 qmin;uniform vec3 qsize;uniform float lo;uniform vec3 id;
+void main(){vec3 n=clamp((vw-qmin)/qsize,0.0,1.0)*255.0;gl_FragColor=lo<0.5?vec4(id,1.0):(lo<1.5?vec4(floor(n)/255.0,1.0):vec4(fract(n),1.0));}`;
+let PP=null;
+function edPick(px,py){if(!PP)PP=prog(VS,PPF);pick(px,py);   // reuse the pick framebuffer
+  const w=fw,h=fh;gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,w,h);gl.useProgram(PP.p);setCommon(PP);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,IB);
+  const x=clampF(Math.floor(px*DPR/2),0,w-1),y=clampF(Math.floor(h-1-py*DPR/2),0,h-1),out=[];
+  for(let pass=0;pass<3;pass++){gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform1f(PP.u.lo,pass);
+    MESH.forEach((m,i)=>{if(!m.ready||(m.e.kind!=='bone'&&m.e.kind!=='cart')||!S.layers.b)return;const k=i+1;
+      gl.uniform3f(PP.u.id,(k&255)/255,((k>>8)&255)/255,((k>>16)&255)/255);musU(PP.u,m);bindMesh(m,false);gl.drawElements(gl.TRIANGLES,m.i,gl.UNSIGNED_SHORT,m.io);});
+    const b=new Uint8Array(4);gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,b);out.push(b);}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);kick();
+  const k=out[0][0]+(out[0][1]<<8)+(out[0][2]<<16);if(!k||!out[0][3])return null;
+  const p=[0,1,2].map(j=>ATL.qmin[j]+((out[1][j]+out[2][j]/255)/255)*ATL.qsize[j]);
+  return {m:MESH[k-1],p};}
+function edKey(){const e=S.sel;return e?e.id+'|'+(MO.on?MO.side:'R'):null;}
+function edCur(){const e=S.sel;if(!e)return null;const sd=MO.on?MO.side:'R';const ps=edPartsOf(e.id,sd);if(!ps.length)return null;
+  const u=ps[0].un,dep=s=>{let d=0,k=s;while(k!=null&&k>=0&&d<40){k=ATL.rig.parent[k];d++;}return d;};
+  const sw=dep(u[0])>dep(u[2]);   // show the proximal end as 起點 (anatomical origin)
+  return sw?{o:u[4],os:SEGN(u[2]),i:u[3],is:SEGN(u[0]),sw}:{o:u[3],os:SEGN(u[0]),i:u[4],is:SEGN(u[2]),sw};}
+function edCard(){const on=ED.att&&S.sel&&S.sel.kind==='muscle';$('#bAtt').setAttribute('aria-pressed',on);
+  ['#bSetO','#bSetI','#bAttR'].forEach(s=>$(s).hidden=!on);
+  $('#bSetO').textContent=ED.set==='o'?'點骨頭放起點…':'移動起點';$('#bSetI').textContent=ED.set==='i'?'點骨頭放止點…':'移動止點';
+  $('#bSetO').setAttribute('aria-pressed',ED.set==='o');$('#bSetI').setAttribute('aria-pressed',ED.set==='i');}
+async function edAttToggle(){if(!MO.ready){try{await moLoad();edApplyAtt();}catch(e){toast('資料載入失敗');return;}}
+  ED.att=!ED.att;ED.set=null;if(ED.att){S.layers.b=true;toast('綠點＝起點、藍點＝止點。按「移動起點／止點」再點骨頭表面');setTimeout(()=>toast(''),3500);}edCard();kick();}
+function edPlace(x,y){const r=edPick(x,y);if(!r){toast('沒有點到骨頭，再試一次');setTimeout(()=>toast(''),1800);return;}
+  const seg=r.m.un?r.m.un[0]:null;if(seg==null)return;const k=edKey(),c=edCur();if(!k||!c)return;
+  const d=ED.data.att[k]||{};const which=(ED.set==='o')!==!!c.sw?'o':'i';if(which==='o'){d.o=r.p.map(v=>+v.toFixed(2));d.os=SEGN(seg);}else{d.i=r.p.map(v=>+v.toFixed(2));d.is=SEGN(seg);}
+  ED.data.att[k]=d;edSave();edApplyAtt();toast((ED.set==='o'?'起點':'止點')+'已移到「'+r.m.e.zh+'」');setTimeout(()=>toast(''),2000);ED.set=null;edCard();}
+function edMarks(){const o=$('#mkO'),i=$('#mkI');const c=ED.att?edCur():null;if(!c||!VPm){o.hidden=i.hidden=true;return;}
+  const r=cv.getBoundingClientRect();
+  const pr=(p,s)=>{const q=(MO.on&&MO.ready&&MO.M.length)?xf(MO.M[SEGI(s)],p):p;const M=VPm;
+    const X=M[0]*q[0]+M[4]*q[1]+M[8]*q[2]+M[12],Y=M[1]*q[0]+M[5]*q[1]+M[9]*q[2]+M[13],Wc=M[3]*q[0]+M[7]*q[1]+M[11]*q[2]+M[15];
+    return Wc>0?[r.left+(X/Wc*0.5+0.5)*r.width,r.top+(0.5-Y/Wc*0.5)*r.height]:null;};
+  for(const [el,p,s] of [[o,c.o,c.os],[i,c.i,c.is]]){const s2=pr(p,s);el.hidden=!s2;if(s2){el.style.left=s2[0]+'px';el.style.top=s2[1]+'px';}}}
+$('#bAtt').onclick=edAttToggle;
+$('#bSetO').onclick=()=>{ED.set=ED.set==='o'?null:'o';edCard();};
+$('#bSetI').onclick=()=>{ED.set=ED.set==='i'?null:'i';edCard();};
+$('#bAttR').onclick=()=>{const k=edKey();if(k){delete ED.data.att[k];edSave();edApplyAtt();edCard();}};
+// motion editing
+const edMK=()=>MO.g+'.'+MO.m;
+function edMo(){const d=ED.data.mo[edMK()]||(ED.data.mo[edMK()]={});const m=curM();
+  if(d.from==null)d.from=m[2];if(d.to==null)d.to=m[3];if(!d.ag)d.ag=m[4].slice();if(!d.an)d.an=m[5].slice();return d;}
+function edAdd(id){const d=edMo();if(!d.ag.includes(id)&&!d.an.includes(id))d.ag.push(id);ED.addTap=false;edSave();edApplyMo();roles();moInfo();edRender();kick();}
+function edRender(){const el=$('#moEd');el.hidden=!ED.on;$('#moEdB').setAttribute('aria-pressed',ED.on);if(!ED.on)return;
+  const m=curM(),nm=id=>{const e=ENT.find(e=>e.id===id.split('@')[0]);return e?e.zh:id;};
+  const chip=(id,cl)=>`<button class="${cl}" data-id="${esc(id)}">${esc(nm(id))}</button>`;
+  el.innerHTML=`<h4>關節角度（${esc(m[0])}）</h4>
+   <div class="rr"><span>起始角度</span><input type="range" id="edF" min="-180" max="180" step="1" value="${m[2]}"><output id="edFo">${m[2]}°</output></div>
+   <div class="rr"><span>結束角度</span><input type="range" id="edT" min="-180" max="180" step="1" value="${m[3]}"><output id="edTo">${m[3]}°</output></div>
+   <div class="rr"><span>一次來回</span><input type="range" id="edS" min="1500" max="10000" step="100" value="${MO.dur}"><output id="edSo">${(MO.dur/1000).toFixed(1)} 秒</output></div>
+   <h4>參與肌肉 <small>點一下切換：主動肌 → 拮抗肌 → 移除</small></h4>
+   <div class="chips">${m[4].map(id=>chip(id,'ag')).join('')}${m[5].map(id=>chip(id,'an')).join('')}</div>
+   <div class="add"><input id="edQ" list="edL" placeholder="輸入肌肉名稱加入…"><button class="pb" id="edTap" aria-pressed="${ED.addTap}">${ED.addTap?'點模型上的肌肉…':'點模型加入'}</button></div>
+   <datalist id="edL">${ENT.filter(e=>e.kind==='muscle').map(e=>`<option value="${esc(e.zh)}">`).join('')}</datalist>
+   <div class="acts"><button class="pb" id="edR">還原這個動作</button><button class="pb" id="edX">匯出全部修改</button><button class="pb" id="edI">匯入</button><button class="pb" id="edZ">全部還原</button></div>
+   <p><small>修改會自動存在這支手機。匯出的檔案傳給我，我可以把它變成 App 的預設。</small></p>`;
+  const rng=(id,o,f)=>{$(id).oninput=e=>{const v=+e.target.value;$(o).textContent=f(v);};};
+  rng('#edF','#edFo',v=>v+'°');rng('#edT','#edTo',v=>v+'°');rng('#edS','#edSo',v=>(v/1000).toFixed(1)+' 秒');
+  $('#edF').onchange=e=>{const d=edMo();d.from=+e.target.value;edSave();edApplyMo();kick();};
+  $('#edT').onchange=e=>{const d=edMo();d.to=+e.target.value;edSave();edApplyMo();kick();};
+  $('#edS').onchange=e=>{ED.data.dur=+e.target.value;edSave();edApplyMo();MO.t0=performance.now();kick();};
+  el.querySelectorAll('.chips button').forEach(b=>b.onclick=()=>{const d=edMo(),id=b.dataset.id;
+    if(d.ag.includes(id)){d.ag=d.ag.filter(x=>x!==id);d.an.push(id);}else{d.an=d.an.filter(x=>x!==id);}
+    edSave();edApplyMo();roles();moInfo();edRender();kick();});
+  $('#edQ').onchange=e=>{const e2=ENT.find(x=>x.kind==='muscle'&&x.zh===e.target.value.trim());if(e2)edAdd(e2.id);else{toast('找不到這條肌肉');setTimeout(()=>toast(''),1500);}};
+  $('#edTap').onclick=()=>{ED.addTap=!ED.addTap;edRender();};
+  $('#edR').onclick=()=>{delete ED.data.mo[edMK()];edSave();edApplyMo();roles();moInfo();edRender();kick();};
+  $('#edZ').onclick=()=>{if(!confirmBox())return;ED.data={att:{},mo:{},dur:4200};edSave();edApplyMo();edApplyAtt();roles();moInfo();edRender();edCard();kick();};
+  $('#edX').onclick=edExport;$('#edI').onclick=edImport;}
+function confirmBox(){return window.confirm('確定要把所有接點與動作的修改都還原嗎？');}
+function edExport(){const txt=JSON.stringify(ED.data,null,1),blob=new Blob([txt],{type:'application/json'});
+  const f=new File([blob],'anatomy-edits.json',{type:'application/json'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:'Anatomy tools 修改'}).catch(()=>{});return;}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='anatomy-edits.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
+function edImport(){const i=document.createElement('input');i.type='file';i.accept='application/json,.json';
+  i.onchange=async()=>{try{const d=JSON.parse(await i.files[0].text());ED.data=Object.assign({att:{},mo:{},dur:4200},d);edSave();edApplyMo();edApplyAtt();roles();moInfo();edRender();toast('已匯入');setTimeout(()=>toast(''),1500);}catch(e){toast('檔案格式不對');setTimeout(()=>toast(''),1800);}};i.click();}
+$('#moEdB').onclick=()=>{ED.on=!ED.on;ED.addTap=false;edRender();};
 // ---------- views ----------
 function nearestYaw(y){return y+Math.round((cam.yaw-y)/(2*Math.PI))*2*Math.PI;}
 function setView(v){const V={front:0,back:Math.PI,left:Math.PI/2,right:-Math.PI/2};
@@ -728,7 +846,7 @@ function setView(v){const V={front:0,back:Math.PI,left:Math.PI/2,right:-Math.PI/
   goal.yaw=nearestYaw(V[v]);goal.pitch=0.04;}
 document.querySelectorAll('.views button[data-v]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
 $('#moBtn').onclick=()=>MO.on||!$('#mo').hidden?moClose():moOpen();$('#moX').onclick=moClose;
-$('#moPlay').onclick=()=>{MO.play=!MO.play;if(MO.play)MO.t0=performance.now()-Math.acos(1-2*MO.u)/(2*Math.PI)*4200;moRender();kick();};
+$('#moPlay').onclick=()=>{MO.play=!MO.play;if(MO.play)MO.t0=performance.now()-Math.acos(1-2*MO.u)/(2*Math.PI)*(MO.dur||4200);moRender();kick();};
 $('#moT').oninput=e=>{MO.play=false;MO.u=e.target.value/1000;moRender();kick();};
 $('#moOnly').onclick=()=>{MO.only=!MO.only;moRender();kick();};
 $('#moSide').querySelectorAll('button').forEach(b=>b.onclick=()=>{MO.side=b.dataset.s;moStart();});
@@ -755,6 +873,7 @@ function select(e,fly=true){
     const i=e.info||{};
     $('#cBody').innerHTML=(i.o?`<dl><dt>起點</dt><dd>${esc(i.o)}</dd><dt>止點</dt><dd>${esc(i.i)}</dd><dt>作用</dt><dd>${esc(i.a)}</dd><dt>神經</dt><dd>${esc(i.n)}</dd></dl>`:`<p class="d">${esc(i.d||'')}</p>`)
       +(e.synth?'<p class="note">BodyParts3D 原始資料沒有這條肌肉，依解剖學起止點與周圍真實骨骼、肌肉位置補建。</p>':'');
+    $('#cAtt').hidden=e.kind!=='muscle';edCard();
     $('#bIso').setAttribute('aria-pressed',S.iso);$('#bFade').setAttribute('aria-pressed',S.fade);
     if(fly)focusSel();}
   if(window.innerWidth<900&&e&&fly)$('#panel').classList.remove('on');
@@ -862,7 +981,8 @@ async function boot(){
   const nm=ENT.filter(isMus).length;$('#stat').textContent=`真實模型 · ${nm} 肌肉 · ${ENT.length-nm} 骨骼`;
   $('#loading').remove();renderChips();renderList(true);resize();setView('reset');Object.assign(cam,{dist:goal.dist,t:goal.t.slice()});kick();
   setTimeout(hideHint,7000);
-  window.__anat={MO,MOTIONS,moOpen,moStart,moRender,S,goal,cam,ENT:()=>ENT,select:id=>select(ENT.find(e=>e.id===id)),tap,setView};
+
+  window.__anat={ED,edPick,edApplyAtt,MO,MOTIONS,moOpen,moStart,moRender,S,goal,cam,ENT:()=>ENT,select:id=>select(ENT.find(e=>e.id===id)),tap,setView};
   // second pack: deep muscles in the background
   toast('深層肌肉載入中…');
   try{const zB=await readBody(fetch(B.file+'?v='+window.__V),B.gz,(g,t)=>toast(`深層肌肉載入中… ${Math.round(g/t*100)}%`));
@@ -887,7 +1007,7 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.s
 #upd button.sec{background:#e9e2d8;color:#2a2420}
 </style>
 <script>
-window.__NOTES=["相鄰的肌肉在接觸的地方一起動：屈肘時肱二頭肌、肱肌、肱橈肌、肱三頭肌之間不再拉開空洞", "每條肌肉仍各自依起止點收縮；越靠近鄰居的部分越跟著鄰居走，接縫平順"];
+window.__NOTES=["新增編輯功能：關節動作面板右上角按「編輯」，可以用滑桿調整起始角度、結束角度和速度，也可以增減參與的肌肉（點一下切換主動肌／拮抗肌／移除，或輸入名稱、點模型加入）", "點選一條肌肉後按「調整接點」：綠點是起點、藍點是止點，按「移動起點」或「移動止點」再點骨頭表面就能改，另一側會自動對稱", "修改自動存在手機上；可以「匯出全部修改」把檔案傳給我，變成 App 的預設"];
 function updBox(title,ver,notes,btns){const d=document.createElement('div');d.id='upd';
  d.innerHTML='<div class="box"><h3>'+title+'</h3><div class="ver">'+ver+'</div><ul>'+notes.map(n=>'<li>'+n+'</li>').join('')+'</ul><div class="row"></div></div>';
  btns.forEach(([t,f,sec])=>{const b=document.createElement('button');b.textContent=t;if(sec)b.className='sec';b.onclick=()=>{d.remove();f&&f();};d.querySelector('.row').appendChild(b);});
