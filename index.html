@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anatomy tools</title>
-<script>window.__V='18';window.__pre={atlas:fetch('atlas.json?v=18').then(function(r){return r.json()}),a:fetch('model-a.bin?v=18')};</script>
+<script>window.__V='19';window.__pre={atlas:fetch('atlas.json?v=19').then(function(r){return r.json()}),a:fetch('model-a.bin?v=19')};</script>
 <meta name="application-name" content="Anatomy tools">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -41,7 +41,7 @@ button{cursor:pointer}
 .stage canvas:active{cursor:grabbing}
 .top{position:fixed;top:calc(var(--st) + 12px);left:calc(var(--sl) + 14px);right:calc(var(--sr) + 14px);display:flex;align-items:flex-start;gap:10px;pointer-events:none}
 .top>*{pointer-events:auto}
-.brand{margin-right:auto}
+.brand{margin-right:auto}.brand h1{pointer-events:auto}
 .brand h1{margin:0;font:600 22px/1.1 "Noto Serif TC",serif;letter-spacing:.02em}
 .brand p{margin:3px 0 0;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ibtn{white-space:nowrap;flex:none;height:44px;min-width:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--panel);display:inline-flex;align-items:center;gap:6px;backdrop-filter:blur(8px)}
@@ -99,7 +99,7 @@ button{cursor:pointer}
   <label class="op">肌肉透明度<input type="range" id="alpha" min="15" max="100" value="100" aria-label="肌肉不透明度"></label>
 </div>
 <section class="mo" id="mo" hidden aria-label="關節動作">
-  <div class="mh"><b>關節動作</b><span class="hint2">紅色＝收縮的主動肌，淡色＝被拉長的拮抗肌</span><button class="pb" id="moEdB" aria-pressed="false">編輯</button><button class="x" id="moX" aria-label="關閉動作">×</button></div>
+  <div class="mh"><b>關節動作</b><span class="hint2">紅色＝收縮的主動肌，淡色＝被拉長的拮抗肌</span><button class="pb" id="moEdB" aria-pressed="false" hidden>編輯</button><button class="x" id="moX" aria-label="關閉動作">×</button></div>
   <div class="groups" id="moG"></div>
   <div class="groups" id="moM" style="padding-top:0"></div>
   <div class="mrow"><span id="moSideL">側別</span><div class="segc" id="moSide"><button data-s="R">右</button><button data-s="L">左</button></div>
@@ -741,6 +741,23 @@ function moTick(now){if(!MO.on)return false;
 
 // ---------- editor: attachments, motion ranges, participating muscles (saved on this device; exportable) ----------
 const ED={on:false,att:false,set:null,addTap:false,data:{att:{},mo:{},dur:4200}};
+// editing is unlocked only on the owner's devices: secret link (?k=…) or long-press the title and type the code; only a hash lives in the code
+const EDH='21e26262ed4d1be8b5228ebf07417c4666ac4ba7f460c868f6f0581cf49404f9';
+ED.ok=(()=>{try{return localStorage.getItem('anat-editor')==='1';}catch(e){return false;}})();
+async function edUnlock(code){if(!code||!crypto.subtle)return false;
+  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code.trim()));
+  const hx=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  if(hx!==EDH)return false;ED.ok=true;try{localStorage.setItem('anat-editor','1');}catch(e){}edShow();return true;}
+function edShow(){$('#moEdB').hidden=!ED.ok;if(S&&S.sel)$('#cAtt').hidden=!ED.ok||S.sel.kind!=='muscle';if(!ED.ok){ED.on=false;ED.att=false;ED.set=null;}}
+(async()=>{const q=new URLSearchParams(location.search);const k=q.get('k');if(k){const ok=await edUnlock(k);
+  q.delete('k');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash);
+  toast(ok?'這台裝置已開啟編輯功能':'編輯碼不正確');setTimeout(()=>toast(''),2500);}edShow();})();
+(()=>{const t=document.querySelector('.brand h1');if(!t)return;let tm=null;
+  const go=async()=>{if(ED.ok){if(confirm('要在這台裝置關閉編輯功能嗎？')){ED.ok=false;try{localStorage.removeItem('anat-editor');}catch(e){}edShow();edRender();edCard();kick();}return;}
+    const c=prompt('輸入編輯碼');if(c==null)return;const ok=await edUnlock(c);toast(ok?'這台裝置已開啟編輯功能':'編輯碼不正確');setTimeout(()=>toast(''),2500);};
+  t.addEventListener('pointerdown',()=>{clearTimeout(tm);tm=setTimeout(go,1200);});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>t.addEventListener(ev,()=>clearTimeout(tm)));
+  t.style.webkitUserSelect='none';t.style.userSelect='none';t.style.webkitTouchCallout='none';})();
 const MO0=JSON.parse(JSON.stringify(MOTIONS.map(g=>g[3].map(m=>[m[2],m[3],m[4],m[5]]))));
 try{const s=JSON.parse(localStorage.getItem('anat-edits')||'null');if(s)ED.data=Object.assign(ED.data,s);}catch(e){}
 const edSave=()=>{try{localStorage.setItem('anat-edits',JSON.stringify(ED.data));}catch(e){}};
@@ -784,7 +801,7 @@ function edCard(){const on=ED.att&&S.sel&&S.sel.kind==='muscle';$('#bAtt').setAt
   ['#bSetO','#bSetI','#bAttR'].forEach(s=>$(s).hidden=!on);
   $('#bSetO').textContent=ED.set==='o'?'點骨頭放起點…':'移動起點';$('#bSetI').textContent=ED.set==='i'?'點骨頭放止點…':'移動止點';
   $('#bSetO').setAttribute('aria-pressed',ED.set==='o');$('#bSetI').setAttribute('aria-pressed',ED.set==='i');}
-async function edAttToggle(){if(!MO.ready){try{await moLoad();edApplyAtt();}catch(e){toast('資料載入失敗');return;}}
+async function edAttToggle(){if(!ED.ok)return;if(!MO.ready){try{await moLoad();edApplyAtt();}catch(e){toast('資料載入失敗');return;}}
   ED.att=!ED.att;ED.set=null;if(ED.att){S.layers.b=true;toast('綠點＝起點、藍點＝止點。按「移動起點／止點」再點骨頭表面');setTimeout(()=>toast(''),3500);}edCard();kick();}
 function edPlace(x,y){const r=edPick(x,y);if(!r){toast('沒有點到骨頭，再試一次');setTimeout(()=>toast(''),1800);return;}
   const seg=r.m.un?r.m.un[0]:null;if(seg==null)return;const k=edKey(),c=edCur();if(!k||!c)return;
@@ -838,7 +855,7 @@ function edExport(){const txt=JSON.stringify(ED.data,null,1),blob=new Blob([txt]
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='anatomy-edits.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
 function edImport(){const i=document.createElement('input');i.type='file';i.accept='application/json,.json';
   i.onchange=async()=>{try{const d=JSON.parse(await i.files[0].text());ED.data=Object.assign({att:{},mo:{},dur:4200},d);edSave();edApplyMo();edApplyAtt();roles();moInfo();edRender();toast('已匯入');setTimeout(()=>toast(''),1500);}catch(e){toast('檔案格式不對');setTimeout(()=>toast(''),1800);}};i.click();}
-$('#moEdB').onclick=()=>{ED.on=!ED.on;ED.addTap=false;edRender();};
+$('#moEdB').onclick=()=>{if(!ED.ok)return;ED.on=!ED.on;ED.addTap=false;edRender();};
 // ---------- views ----------
 function nearestYaw(y){return y+Math.round((cam.yaw-y)/(2*Math.PI))*2*Math.PI;}
 function setView(v){const V={front:0,back:Math.PI,left:Math.PI/2,right:-Math.PI/2};
@@ -873,7 +890,7 @@ function select(e,fly=true){
     const i=e.info||{};
     $('#cBody').innerHTML=(i.o?`<dl><dt>起點</dt><dd>${esc(i.o)}</dd><dt>止點</dt><dd>${esc(i.i)}</dd><dt>作用</dt><dd>${esc(i.a)}</dd><dt>神經</dt><dd>${esc(i.n)}</dd></dl>`:`<p class="d">${esc(i.d||'')}</p>`)
       +(e.synth?'<p class="note">BodyParts3D 原始資料沒有這條肌肉，依解剖學起止點與周圍真實骨骼、肌肉位置補建。</p>':'');
-    $('#cAtt').hidden=e.kind!=='muscle';edCard();
+    $('#cAtt').hidden=!ED.ok||e.kind!=='muscle';edCard();
     $('#bIso').setAttribute('aria-pressed',S.iso);$('#bFade').setAttribute('aria-pressed',S.fade);
     if(fly)focusSel();}
   if(window.innerWidth<900&&e&&fly)$('#panel').classList.remove('on');
@@ -1007,7 +1024,7 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.s
 #upd button.sec{background:#e9e2d8;color:#2a2420}
 </style>
 <script>
-window.__NOTES=["新增編輯功能：關節動作面板右上角按「編輯」，可以用滑桿調整起始角度、結束角度和速度，也可以增減參與的肌肉（點一下切換主動肌／拮抗肌／移除，或輸入名稱、點模型加入）", "點選一條肌肉後按「調整接點」：綠點是起點、藍點是止點，按「移動起點」或「移動止點」再點骨頭表面就能改，另一側會自動對稱", "修改自動存在手機上；可以「匯出全部修改」把檔案傳給我，變成 App 的預設"];
+window.__NOTES=["編輯功能先只開放給擁有者：一般打開 App 不會看到「編輯」和「調整接點」", "用專屬連結打開一次，或長按左上角「Anatomy tools」標題輸入編輯碼，這台裝置就會開啟編輯；再長按一次可以關閉"];
 function updBox(title,ver,notes,btns){const d=document.createElement('div');d.id='upd';
  d.innerHTML='<div class="box"><h3>'+title+'</h3><div class="ver">'+ver+'</div><ul>'+notes.map(n=>'<li>'+n+'</li>').join('')+'</ul><div class="row"></div></div>';
  btns.forEach(([t,f,sec])=>{const b=document.createElement('button');b.textContent=t;if(sec)b.className='sec';b.onclick=()=>{d.remove();f&&f();};d.querySelector('.row').appendChild(b);});
