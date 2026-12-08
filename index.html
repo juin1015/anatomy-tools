@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anatomy tools</title>
-<script>window.__V='15';window.__pre={atlas:fetch('atlas.json?v=15').then(function(r){return r.json()}),a:fetch('model-a.bin?v=15')};</script>
+<script>window.__V='16';window.__pre={atlas:fetch('atlas.json?v=16').then(function(r){return r.json()}),a:fetch('model-a.bin?v=16')};</script>
 <meta name="application-name" content="Anatomy tools">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -302,7 +302,7 @@ void main(){vec3 N=normalize(vn);if(!gl_FrontFacing)N=-N;vec3 V=normalize(eye-vp
    float thin=max(1.0-smoothstep(0.36*S0-e,0.36*S0+e,x),smoothstep(Ls-0.36*S0-e,Ls-0.36*S0+e,x));
    float zl=1.0-smoothstep(0.02*S0,0.02*S0+e,min(x,Ls-x));
    float band=mix(1.10,mix(0.97,0.74,thin),aB);band=mix(band,0.62,zl);
-   float k=0.8*clamp((160.0-length(eye-vp))/100.0,0.0,1.0)*(1.0-smoothstep(0.25,0.75,vt));bandF=mix(1.0,band,k);}
+   float k=0.32*clamp((160.0-length(eye-vp))/100.0,0.0,1.0)*(1.0-smoothstep(0.25,0.75,vt));bandF=mix(1.0,band,k);}
   float tw=smoothstep(0.25,0.75,vt);col=mix(musc,tend,tw);
   float th=dot(T,H);float an=pow(sqrt(max(0.0,1.0-th*th)),mix(40.0,90.0,tw));
   spec=(an*mix(0.06,0.26,tw)+pow(max(dot(N,H),0.0),40.0)*mix(0.03,0.08,tw))*smoothstep(0.0,0.2,d);
@@ -868,7 +868,7 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.s
 #upd button.sec{background:#e9e2d8;color:#2a2420}
 </style>
 <script>
-window.__NOTES=["屈肘樣品加入肌絲滑動：只有肌腹（肌節）縮短，肌腱長度不變，肌肉往肌腹中央收攏", "參與的肌肉表面顯示放大的肌節橫紋：收縮時 A 帶寬度不變、I 帶和 H 區變窄，橫紋越來越密；被拉長的拮抗肌橫紋變疏", "其他關節的動作暫時維持 v11 的顯示方式"];
+window.__NOTES=["肱二頭肌的止點修正：肌腹和肌腱都拉向橈骨粗隆，屈肘時不再有一片肌肉懸在手肘外面", "其他由好幾片組成的肌肉也改成共用正確的骨頭附著點", "肌節橫紋調淡，只保留隱約的紋路"];
 function updBox(title,ver,notes,btns){const d=document.createElement('div');d.id='upd';
  d.innerHTML='<div class="box"><h3>'+title+'</h3><div class="ver">'+ver+'</div><ul>'+notes.map(n=>'<li>'+n+'</li>').join('')+'</ul><div class="row"></div></div>';
  btns.forEach(([t,f,sec])=>{const b=document.createElement('button');b.textContent=t;if(sec)b.className='sec';b.onclick=()=>{d.remove();f&&f();};d.querySelector('.row').appendChild(b);});
