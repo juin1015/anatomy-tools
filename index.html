@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anatomy tools</title>
-<script>window.__V='13';window.__pre={atlas:fetch('atlas.json?v=13').then(function(r){return r.json()}),a:fetch('model-a.bin?v=13')};</script>
+<script>window.__V='14';window.__pre={atlas:fetch('atlas.json?v=14').then(function(r){return r.json()}),a:fetch('model-a.bin?v=14')};</script>
 <meta name="application-name" content="Anatomy tools">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -257,7 +257,11 @@ void main(){vec3 w=qmin+p*qsize;vc=c;vw=w;vt=t;vec3 nn=n;vec3 ff=f;vec3 pw=w;
    vec3 T0r=qrot(qV,T0);vec4 qm=normalize(vec4(cross(T0r,T1),1.0+dot(T0r,T1)));
    vec3 dv=w-B0;float dl=dot(dv,T0);vec3 dr=dv-T0*dl;
    float bell=smoothstep(0.0,0.35,t)*smoothstep(1.0,0.65,t);float g=mix(1.0,uG,bell);
-   vec3 pp=B1+qrot(qm,qrot(qV,dr*g+T0*dl));
+   vec3 dw=qrot(qm,qrot(qV,dr*g+T0*dl));
+   {float hh=0.04;vec3 dT=bd(cO,cV,cI,min(t+hh,1.0))-bd(cO,cV,cI,max(t-hh,0.0));float Lc=length(cV-cO)+length(cI-cV);
+    float kk=length(dT)/(2.0*hh*max(Lc,1.0));vec3 Nk=dT/max(length(dT),1e-5);float c=dot(dw,Nk);float mc=0.8/max(kk,1e-4);
+    if(c>0.0){float c2=mc*(1.0-exp(-c/mc));dw+=Nk*(c2-c);}}   // inner side of a tight bend is squeezed instead of folding over itself
+   vec3 pp=B1+dw;
    vec4 qa=Q[a*2],qe=Q[e*2];
    float wa_=1.0-smoothstep(0.0,0.12,t),we_=smoothstep(0.88,1.0,t),wp=1.0-wa_-we_;
    pw=pp*wp+(qrot(qa,w)+tq(qa,Q[a*2+1]))*wa_+(qrot(qe,w)+tq(qe,Q[e*2+1]))*we_;
@@ -853,7 +857,7 @@ if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.s
 #upd button.sec{background:#e9e2d8;color:#2a2420}
 </style>
 <script>
-window.__NOTES=["樣品：「肘與前臂」的動作改回真實外形的肌肉，不再是一條一條的管子", "肌肉沿著起點到止點那條線平順地彎曲、縮短，體積不變：收縮時變短變粗，被拉長時變細", "其他關節的動作暫時回到 v11 的顯示方式"];
+window.__NOTES=["屈肘樣品優化：手肘彎到很緊時，內側的肌肉改成被平順地擠壓，不再折疊、起皺", "「肘與前臂」維持真實外形的肌肉，沿起點到止點的線彎曲、縮短，體積不變", "其他關節的動作暫時維持 v11 的顯示方式"];
 function updBox(title,ver,notes,btns){const d=document.createElement('div');d.id='upd';
  d.innerHTML='<div class="box"><h3>'+title+'</h3><div class="ver">'+ver+'</div><ul>'+notes.map(n=>'<li>'+n+'</li>').join('')+'</ul><div class="row"></div></div>';
  btns.forEach(([t,f,sec])=>{const b=document.createElement('button');b.textContent=t;if(sec)b.className='sec';b.onclick=()=>{d.remove();f&&f();};d.querySelector('.row').appendChild(b);});
